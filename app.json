@@ -1,0 +1,56 @@
+{
+  "expo": {
+    "name": "Auri",
+    "scheme": "auri",
+    "slug": "Auri",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/auri_logo.png",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/auri_logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/auri_logo.png",
+        "backgroundColor": "#ffffff"
+      },
+      "edgeToEdgeEnabled": false,
+      "package": "com.jake285.Auri"
+    },
+    "web": {
+      "favicon": "./assets/auri_logo.png"
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 30000,
+      "url": "https://u.expo.dev/3c55b94f-0eb1-4a10-88d6-01332373d3f9"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "3c55b94f-0eb1-4a10-88d6-01332373d3f9"
+      },
+      "EXPO_PUBLIC_APPWRITE_ENDPOINT": "https://fra.cloud.appwrite.io/v1",
+      "EXPO_PUBLIC_APPWRITE_PROJECT_ID": "68d7f6bb000b001fe1e7",
+      "EXPO_PUBLIC_APPWRITE_DATABASE_ID": "68d7ff030039f99032c2",
+      "EXPO_PUBLIC_APPWRITE_BUCKET_ID": "68d7fd750014343acda8",
+      "EXPO_PUBLIC_COLLECTION_USERS_ID": "users",
+      "EXPO_PUBLIC_COLLECTION_STORIES_ID": "stories",
+      "EXPO_PUBLIC_COLLECTION_POSTS_ID": "posts",
+      "EXPO_PUBLIC_COLLECTION_NOTIFICATIONS_ID": "notifications",
+      "EXPO_PUBLIC_COLLECTION_REELS_ID": "reels",
+      "EXPO_PUBLIC_COLLECTION_FOLLOWS_ID": "follows",
+      "EXPO_PUBLIC_COLLECTION_COMMENTS_ID": "comments"
+    }
+  }
+}

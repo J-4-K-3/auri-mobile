@@ -1,0 +1,22 @@
+RE-ENABLE THIS DISABLED BUTTONS
+
+1. LoginScreen
+- "Create account"
+- "Trouble signing in?"
+
+2. HomeScreen
+- "Shopping bag icon"
+- "Search icon"
+
+3. CreateModal
+- "Add media"
+- "Publish"
+
+4. EditProfileScreen
+- "Update Avatar"
+- "Set location automatically"
+- "Save Changes"
+
+5. SettingsScreen
+- "Switch Accounts"
+- "Logout"

@@ -1,0 +1,334 @@
+# Seller Portal Development TODO
+
+## Project Analysis Summary
+
+**Current State**: React Native social media app "Auri" with existing e-commerce infrastructure including theme system, shop functionality, user management, and comprehensive product data.
+
+**Goal**: Build a comprehensive seller portal for sellers to manage their products, orders, and business analytics.
+
+---
+
+## 🎯 USER-PROVIDED BLUEPRINT INTEGRATION
+
+### **Loading Screen**
+- [✅] **LoadingGradientScreen.js**
+  - [✅] Use same gradient as mobile and landing page
+  - [✅] Display "Auri Shop" text
+  - [✅] Tagline: "One small step for you, one big leap for your business"
+  - [✅] Loading animation with branded styling
+
+### **Seller Onboarding Flow**
+- [✅] **SellerOnboardingStack.js**
+  - [✅] **SellerSignInScreen.js** (No account creation - must use Auri app)
+  - [✅] **SellerTypeSelectionScreen.js**
+    - [✅] Introduction: "Hey [username], you can be a pro or newbie, either way, we got you along the way, you just need to let us know what kind of seller you are and we will do the rest, at some point we will be offering you an opportunity to work with us as partners, so keep a look out"
+    - [✅] Three option boxes with Lottie animations:
+      - [✅] **Local**: "This refers to people or store, who sell locally to their area and locations they are able to extend, selling their products to people in the near town/suburb"
+      - [✅] **Nationwide**: "This refers to stores or small businesses that are established enough to sell their products across the country and the neighboring nations"
+      - [✅] **Global**: "This refers companies and industries that are able to ship products to almost all countries according to their networks, logistics and compliance"
+    - [✅] "vs" text in center of each option
+    - [✅] Footer: "No API currently available"
+    - [✅] Selection buttons for each option type
+
+- [✅] **SellerQuestionnaireScreen.js** (Tailored based on selected seller type)
+  - [✅] 10 questions with typable inputs:
+    - [✅] 1. Store name (create one or use last name)
+    - [✅] 2. Do you deliver your goods?
+    - [✅] 3. What do you make/sell?
+    - [✅] 4. Product pricing (budget friendly, pricey, or depends)
+    - [✅] 5. Production cost amount
+    - [✅] 6. Business scenario question: "You have 10 laptops, each laptop cost you $700 to get but overtime they decreased to $550 value, 4 clients are willing to exchange some items with added cash, 6 are willing to negotiate R400, what will you do in this situation?" - "Your answer helps us recommend the best options for your store"
+    - [✅] 7. Do you currently own a laptop? (hidden purpose: identify users needing devices)
+    - [✅] 8. How many items do you produce? (specific number)
+    - [✅] 9. Vision for your store (glimpse description)
+    - [✅] 10. Newsletter subscription preference
+
+### **Main Navigation Structure**
+- [ ] **Minimal Icon-Led Navigation**
+  - [ ] **Home** (Seller Status Page)
+  - [ ] **Store** (Product/Order Management)
+  - [ ] **Account** (Earnings & Settings)
+  - [ ] **More** (Support & Resources)
+
+### **Home - Seller Status Page**
+- [ ] **SellerHomeScreen.js** (Immediate clarity, no charts)
+  - [ ] **Today Section**
+    - [ ] New orders count
+    - [ ] Pending actions
+  - [ ] **Money Section**
+    - [ ] Available balance
+    - [ ] Pending payout
+  - [ ] **Primary Action** (contextual)
+    - [ ] Fulfill orders / Add product
+  - [ ] **Empty State Guidance** when applicable
+
+### **Store Management**
+- [ ] **SellerStoreScreen.js**
+  - [ ] **Products Sub-Section**
+    - [ ] Card/table view: Name | Status | Price | Stock
+    - [ ] Inline edits with hover/tap actions only
+  - [ ] **Orders Sub-Section**
+    - [ ] Timeline-based order view
+    - [ ] Status-driven actions only
+    - [ ] Clear progression: Placed → Paid → Shipped → Completed
+  - [ ] **Inventory Sub-Section**
+    - [ ] Stock counts display
+    - [ ] Low-stock indicators
+  - [ ] **Shipping Sub-Section**
+    - [ ] Regions served
+    - [ ] Delivery methods
+
+### **Account Management**
+- [ ] **SellerAccountScreen.js**
+  - [ ] **Earnings Sub-Section**
+    - [ ] Available balance
+    - [ ] Pending amounts
+    - [ ] Paid history
+    - [ ] Primary CTA: Withdraw
+  - [ ] **Store Info Sub-Section**
+    - [ ] Store name display
+    - [ ] Description
+    - [ ] Seller type
+  - [ ] **Verification Sub-Section**
+    - [ ] Benefits explanation
+    - [ ] Clear limits before verification
+
+### **More Section**
+- [ ] **SellerMoreScreen.js**
+  - [ ] Support
+  - [ ] Announcements
+  - [ ] Resources
+  - [ ] Preferences
+  - [ ] Sign Out
+
+### **App ↔ Seller Portal Integration** **IGNORE THIS**
+- [ ] **Real-time Sync System**
+  - [ ] App displays seller products automatically
+  - [ ] Region logic handled by backend
+  - [ ] Orders sync in real time
+  - [ ] Receipts generated once per transaction
+
+---
+
+## 📋 COMPREHENSIVE DEVELOPMENT PLAN
+
+### 1. **Seller Portal Architecture & Navigation**
+- [ ] **Create Seller Portal Navigation Structure**
+  - [ ] SellerPortalStack.js (main navigation)
+  - [ ] SellerTabs.js (bottom tab navigation)
+  - [ ] SellerDrawer.js (side navigation)
+  
+- [ ] **Integrate Seller Portal into Main App**
+  - [ ] Update navigation/index.js to include seller routes
+  - [ ] Add seller portal entry points (profile menu, direct link)
+  - [ ] Handle authentication/authorization for sellers
+
+### 2. **Seller Authentication & Onboarding**
+- [ ] **Seller Registration & Verification**
+  - [ ] SellerSignupScreen.js
+  - [ ] SellerVerificationScreen.js
+  - [ ] SellerProfileSetup.js (store name, description, policies)
+  
+- [ ] **Seller Authentication Integration**
+  - [ ] Extend existing Auth system for sellers
+  - [ ] Create seller-specific auth flows
+  - [ ] Integrate with existing usersApi.js
+
+### 3. **Seller Dashboard & Analytics**
+- [ ] **Main Dashboard**
+  - [ ] SellerDashboardScreen.js (overview with key metrics)
+  - [ ] DashboardWidgets.js (sales chart, recent orders, inventory alerts)
+  - [ ] SalesAnalyticsScreen.js (detailed analytics with charts)
+  
+- [ ] **Analytics Integration**
+  - [ ] Sales reporting components
+  - [ ] Product performance metrics
+  - [ ] Customer insights (using existing user data)
+
+### 4. **Product Management System**
+- [ ] **Product CRUD Operations**
+  - [ ] SellerProductListScreen.js (manage existing products)
+  - [ ] AddEditProductScreen.js (create/edit products)
+  - [ ] ProductImageManager.js (image upload/management)
+  - [ ] BulkProductOperations.js (import/export, batch edit)
+  
+- [ ] **Inventory Management**
+  - [ ] InventoryTracker.js (stock levels, low stock alerts)
+  - [ ] VariantManager.js (size, color, material variations)
+  - [ ] StockMovementScreen.js (track inventory changes)
+
+### 5. **Order Management**
+- [ ] **Order Processing**
+  - [ ] SellerOrdersScreen.js (order list with filters)
+  - [ ] OrderDetailsScreen.js (individual order view)
+  - [ ] OrderFulfillmentScreen.js (mark as shipped, tracking)
+  - [ ] ReturnRefundScreen.js (handle returns/refunds)
+  
+- [ ] **Order Workflow**
+  - [ ] Order status management (pending → processing → shipped → delivered)
+  - [ ] Integration with existing shop data structure
+  - [ ] Customer communication tools
+
+### 6. **Financial Management**
+- [ ] **Revenue & Payouts**
+  - [ ] SellerEarningsScreen.js (revenue overview)
+  - [ ] PayoutHistoryScreen.js (payment history)
+  - [ ] CommissionStructureScreen.js (fee breakdown)
+  - [ ] TaxReportingScreen.js (generate tax documents)
+  
+- [ ] **Financial Integration**
+  - [ ] Integrate with payment systems
+  - [ ] Commission calculation system
+  - [ ] Financial reporting components
+
+### 7. **Customer Management**
+- [ ] **Customer Interactions**
+  - [ ] CustomerMessagesScreen.js (seller-customer chat)
+  - [ ] CustomerListScreen.js (buyer management)
+  - [ ] ReviewManagementScreen.js (respond to reviews)
+  - [ ] CustomerSupportScreen.js (help center integration)
+  
+- [ ] **Communication Tools**
+  - [ ] Build on existing notification system
+  - [ ] Create seller-specific messaging interface
+  - [ ] Integration with usersApi.js for customer data
+
+### 8. **Settings & Configuration**
+- [ ] **Store Settings**
+  - [ ] StoreProfileScreen.js (store name, description, branding)
+  - [ ] ShippingSettingsScreen.js (delivery zones, rates, policies)
+  - [ ] PaymentSettingsScreen.js (bank details, payment methods)
+  - [ ] NotificationSettingsScreen.js (seller-specific notifications)
+  
+- [ ] **Business Configuration**
+  - [ ] BusinessHoursScreen.js (operational hours)
+  - [ ] PoliciesScreen.js (return, refund, shipping policies)
+  - [ ] IntegrationSettingsScreen.js (third-party integrations)
+
+### 9. **Enhanced UI Components**
+- [ ] **Seller-Specific Components**
+  - [ ] SellerStatsCard.js (revenue, orders, products stats)
+  - [ ] SellerProductCard.js (enhanced product display for sellers)
+  - [ ] OrderStatusBadge.js (visual order status indicators)
+  - [ ] SalesChart.js (revenue visualization)
+  - [ ] SellerRatingDisplay.js (seller performance metrics)
+  
+- [ ] **Reusable Seller Components**
+  - [ ] SellerHeader.js (consistent seller portal header)
+  - [ ] SellerModal.js (standardized modal components)
+  - [ ] SellerForm.js (consistent form styling)
+
+### 10. **Data Integration & API**
+- [ ] **Database Schema Extensions**
+  - [ ] Extend existing user schema for sellers
+  - [ ] Create seller-specific collections (if needed)
+  - [ ] Product ownership tracking
+  
+- [ ] **API Development**
+  - [ ] Create sellerApi.js for seller-specific operations
+  - [ ] Extend existing lib functions
+  - [ ] Add seller-specific endpoints
+
+### 11. **Theme & Styling Updates**
+- [ ] **Seller Portal Theme**
+  - [ ] Extend existing theme system for seller-specific colors
+  - [ ] Create seller-focused gradient schemes
+  - [ ] Add seller-specific spacing and typography
+  
+- [ ] **Component Styling**
+  - [ ] Update ShopStyles.js for seller components
+  - [ ] Create seller-specific style files
+  - [ ] Ensure consistency with existing theme
+
+### 12. **Testing & Quality Assurance**
+- [ ] **Component Testing**
+  - [ ] Test all seller portal components
+  - [ ] Integration testing with existing features
+  - [ ] Performance testing for seller workflows
+  
+- [ ] **User Experience Testing**
+  - [ ] Test seller onboarding flow
+  - [ ] Test seller dashboard usability
+  - [ ] Test product management workflows
+
+---
+
+## 🔧 TECHNICAL IMPLEMENTATION NOTES
+
+### **Existing Infrastructure to Leverage:**
+1. **Theme System**: Well-structured theme system can be extended for seller portal
+2. **User Management**: Existing usersApi.js can be extended for seller features
+3. **Shop System**: Current product structure and fake data provide good foundation
+4. **Navigation**: Existing navigation patterns can be followed
+5. **Components**: Many existing components can be adapted/extended
+
+### **Key Dependencies:**
+- React Navigation (existing)
+- Redux (existing)
+- Appwrite (existing)
+- React Native components (existing)
+- Chart libraries (to be added for analytics)
+- Image picker/upload (existing patterns)
+
+### **Data Structure Extensions Needed:**
+- Seller profiles (extend user schema)
+- Order ownership/assignment
+- Commission tracking
+- Seller performance metrics
+- Product ownership tracking
+
+---
+
+## 📊 DEVELOPMENT PRIORITY
+
+### **Phase 1: Core Infrastructure** (High Priority)
+1. Seller authentication & onboarding
+2. Basic seller dashboard
+3. Product management (CRUD)
+4. Order management (basic)
+
+### **Phase 2: Enhanced Features** (Medium Priority)
+1. Analytics & reporting
+2. Customer management
+3. Financial tracking
+4. Advanced product features
+
+### **Phase 3: Polish & Optimization** (Lower Priority)
+1. Advanced UI components
+2. Performance optimization
+3. Additional integrations
+4. Mobile optimization
+
+---
+
+## 💡 INTEGRATION OPPORTUNITIES
+
+### **With Existing Features:**
+- **Social Media Integration**: Leverage existing user system for seller profiles
+- **Notification System**: Extend for seller-specific notifications
+- **Chat System**: Adapt for seller-customer communication
+- **Post System**: Allow sellers to promote products via posts
+- **Stories System**: Sellers can use stories for product promotion
+
+### **Future Expansion Ideas:**
+- Seller marketplace analytics
+- Influencer collaboration tools
+- Bulk operations for large sellers
+- API for third-party seller tools
+- Seller education resources
+- Multi-language seller support
+
+---
+
+## 🎯 SUCCESS METRICS
+
+- Seller onboarding completion rate
+- Product listing conversion rate
+- Order fulfillment time
+- Seller satisfaction scores
+- Seller portal engagement metrics
+- Revenue per seller growth
+
+---
+
+*This TODO serves as a comprehensive roadmap for building a seller portal that integrates seamlessly with the existing Auri social media platform while providing robust e-commerce management tools for sellers.*
