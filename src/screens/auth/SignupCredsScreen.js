@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, Linking, Pressable } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
@@ -87,9 +87,15 @@ export const SignupCredsScreen = ({ navigation }) => {
       <View style={styles.termsContainer}>
         <Text style={[styles.termsText, { color: theme.subText }]}>
           By creating an account, you agree to our{" "}
-          <Text style={[styles.termsLink, { color: theme.text }]}>
-            Terms of Service
-          </Text>
+          <Pressable
+            onPress={() =>
+              Linking.openURL("https://auri-green.vercel.app/terms")
+            }
+          >
+            <Text style={[styles.termsLink, { color: theme.text }]}>
+              Terms of Service
+            </Text>
+          </Pressable>
         </Text>
       </View>
     </SafeAreaView>
@@ -124,10 +130,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   termsText: {
-    fontSize: 16,
+    fontSize: 14,
     textAlign: "center",
   },
   termsLink: {
-    fontWeight: "600",
+    fontWeight: "700",
   },
 });

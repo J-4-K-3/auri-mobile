@@ -3,7 +3,7 @@
     "name": "Auri",
     "scheme": "auri",
     "slug": "Auri",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/auri_logo.png",
     "userInterfaceStyle": "light",
@@ -14,7 +14,34 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Images",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.image",
+              "public.jpeg",
+              "public.png",
+              "public.heic",
+              "public.heif"
+            ]
+          },
+          {
+            "CFBundleTypeName": "Videos",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.video",
+              "public.movie",
+              "public.mpeg-4",
+              "com.apple.quicktime-movie"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -22,7 +49,77 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": false,
-      "package": "com.jake285.Auri"
+      "package": "com.jake285.Auri",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "https",
+              "host": "*.expo.dev",
+              "pathPrefix": "/---"
+            }
+          ],
+          "category": [
+            "BROWSER",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "https",
+              "host": "u.expo.dev",
+              "pathPrefix": "/---"
+            }
+          ],
+          "category": [
+            "BROWSER",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "SEND",
+          "data": [
+            {
+              "mimeType": "image/*"
+            }
+          ],
+          "category": [
+            "DEFAULT",
+            "VIEWABLE"
+          ]
+        },
+        {
+          "action": "SEND",
+          "data": [
+            {
+              "mimeType": "video/*"
+            }
+          ],
+          "category": [
+            "DEFAULT",
+            "VIEWABLE"
+          ]
+        },
+        {
+          "action": "SEND_MULTIPLE",
+          "data": [
+            {
+              "mimeType": "image/*"
+            }
+          ],
+          "category": [
+            "DEFAULT",
+            "VIEWABLE"
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/auri_logo.png"
@@ -50,7 +147,21 @@
       "EXPO_PUBLIC_COLLECTION_NOTIFICATIONS_ID": "notifications",
       "EXPO_PUBLIC_COLLECTION_REELS_ID": "reels",
       "EXPO_PUBLIC_COLLECTION_FOLLOWS_ID": "follows",
-      "EXPO_PUBLIC_COLLECTION_COMMENTS_ID": "comments"
-    }
+      "EXPO_PUBLIC_COLLECTION_COMMENTS_ID": "comments",
+      "EXPO_PUBLIC_COLLECTION_PRODUCTS_ID": "products",
+      "EXPO_PUBLIC_COLLECTION_SELLERS_ID": "sellers",
+      "EXPO_PUBLIC_COLLECTION_SHOP_ORDERS_ID": "orders",
+      "EXPO_PUBLIC_COLLECTION_SHOP_CART_ID": "cart",
+      "EXPO_PUBLIC_COLLECTION_SHOP_WISHLIST_ID": "wishlist",
+      "EXPO_PUBLIC_COLLECTION_SHOP_BOOKMARKS_ID": "bookmarks",
+      "EXPO_PUBLIC_COLLECTION_ORDER_RESULT_ID": "orderResults",
+      "EXPO_PUBLIC_COLLECTION_USER_ACCOUNTS_ID": "userAccounts"
+    },
+    "plugins": [
+      "expo-video",
+      "expo-secure-store",
+      "expo-notifications",
+      "expo-mail-composer"
+    ]
   }
 }

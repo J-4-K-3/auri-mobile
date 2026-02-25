@@ -28,6 +28,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ThemeSwitches,
   PreferenceSwitches,
+  ParticipationSwitches,
   Row,
   Section,
 } from "./SettingsThemePreferences";
@@ -40,22 +41,32 @@ import {
 import { styles } from "./SettingsScreen.styles";
 
 const GCASH_QR_IMAGE = require("../../../assets/photos/gcash_qr.jpeg");
-const WISHLIST_TICKET_KEY = "@auri_wishlist_ticket";
+
+// Function to switch layouts - saves to AsyncStorage, MainTabs.js will pick it up
+const switchToLayout = async (layout) => {
+  try {
+    await AsyncStorage.setItem('auri:layout', layout);
+    Alert.alert(
+      "Layout Applied",
+      `Switched to ${layout} layout. The app will use this layout on next restart.`,
+      [{ text: "OK" }]
+    );
+  } catch (error) {
+    console.warn('Unable to save layout preference', error);
+    Alert.alert("Error", "Failed to apply layout. Please try again.");
+  }
+};
 
 export const SettingsScreen = ({ navigation }) => {
   const theme = useAppTheme();
   const dispatch = useDispatch();
   const authUserId = useSelector((state) => state.auth.userId);
   const currentUser = useSelector((state) =>
-    authUserId ? state.users.byId[authUserId] : null
+    authUserId ? state.users.byId[authUserId] : null,
   );
 
   const [selectedSetting, setSelectedSetting] = React.useState(null);
-  const [wishlistItems, setWishlistItems] = React.useState({
-    item1: "",
-    item2: "",
-    item3: "",
-  });
+
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [isSyncEnabled, setIsSyncEnabled] = React.useState(false);
@@ -73,13 +84,7 @@ export const SettingsScreen = ({ navigation }) => {
   });
   const [autoplayVideos, setAutoplayVideos] = React.useState(true);
   const [highQualityUploads, setHighQualityUploads] = React.useState(false);
-  const [supportTier, setSupportTier] = React.useState("none");
-  const [supportMessage, setSupportMessage] = React.useState("");
-  const [processingTicket, setProcessingTicket] = React.useState(false);
-  const [secondsLeft, setSecondsLeft] = React.useState(0);
-  const timerRef = React.useRef(null);
-  const [ticketPurchasedAt, setTicketPurchasedAt] = React.useState(null);
-  const [ticketExpiration, setTicketExpiration] = React.useState(null);
+
   const [blockedAccountsSearch, setBlockedAccountsSearch] = React.useState("");
   const [blockedAccounts, setBlockedAccounts] = React.useState([]);
   const [showCardsPopup, setShowCardsPopup] = React.useState(false);
@@ -87,222 +92,18 @@ export const SettingsScreen = ({ navigation }) => {
   const [showGcashPopup, setShowGcashPopup] = React.useState(false);
   const [showCashPopup, setShowCashPopup] = React.useState(false);
 
-  // track which wishlist input (if any) is focused so we can avoid updating UI every second
-  const focusedWishlistInputRef = React.useRef(null);
-  // keep the latest seconds count in a ref so we don't lose the actual countdown while avoiding state updates
-  const lastSecondsRef = React.useRef(secondsLeft);
-  // ref to track the countdown interval so we can clear it properly
-  const countdownIntervalRef = React.useRef(null);
   // ref to track if blocked accounts search is focused
   const focusedBlockedAccountsSearchRef = React.useRef(false);
 
   // Keep lastSecondsRef in sync with secondsLeft
-  React.useEffect(() => {
-    lastSecondsRef.current = secondsLeft;
-  }, [secondsLeft]);
-
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-        timerRef.current = null;
-      }
-    };
-  }, []);
 
   const [supportDetails, setSupportDetails] = React.useState({
     donationInput: "",
     donationUSD: 0,
-    methods: { paypal: false, gcash: false, ticket: false },
+    methods: { paypal: false, gcash: false },
     gcashVisible: false,
     gcashQR: "",
-    wishlistSubmitted: false,
   });
-  const unlockedSlots = React.useMemo(() => {
-    if (supportTier === "full") {
-      return 3;
-    }
-    if (supportTier === "ticket") {
-      return 1;
-    }
-    return 0;
-  }, [supportTier]);
-  const wishlistProgramDisabled = false;
-  const canJoinWishlist = unlockedSlots > 0 && !wishlistProgramDisabled;
-  const supportStatusMessage = React.useMemo(() => {
-    if (supportTier === "full") {
-      return "You've unlocked the full Wishlist Program (3 items).";
-    }
-    if (supportTier === "ticket") {
-      return "You have 1 Wishlist entry unlocked.";
-    }
-    return "You haven't donated yet.";
-  }, [supportTier]);
-
-  const showWishlistSyncError = React.useCallback(() => {
-    Alert.alert("Could not sync wishlist");
-  }, []);
-
-  const persistWishlistTicket = React.useCallback(
-    async (data) => {
-      try {
-        await AsyncStorage.setItem(WISHLIST_TICKET_KEY, JSON.stringify(data));
-      } catch (error) {
-        showWishlistSyncError();
-      }
-    },
-    [showWishlistSyncError]
-  );
-
-  const clearWishlistTicket = React.useCallback(async () => {
-    try {
-      await AsyncStorage.removeItem(WISHLIST_TICKET_KEY);
-    } catch (error) {
-      showWishlistSyncError();
-    }
-  }, [showWishlistSyncError]);
-
-  const handleTicketExpiration = React.useCallback(async () => {
-    setTicketPurchasedAt(null);
-    setTicketExpiration(null);
-    setProcessingTicket(false);
-    setSecondsLeft(0);
-    setSupportDetails((prev) => ({
-      ...prev,
-      methods: { ...prev.methods, ticket: false },
-      wishlistSubmitted:
-        supportTier === "full" ? prev.wishlistSubmitted : false,
-    }));
-    if (supportTier !== "full") {
-      setSupportTier("none");
-      setSupportMessage(
-        "Your wishlist ticket has expired. Please purchase a new one."
-      );
-      setWishlistItems({ item1: "", item2: "", item3: "" });
-    }
-    await clearWishlistTicket();
-  }, [clearWishlistTicket, supportTier]);
-
-  React.useEffect(() => {
-    const restoreWishlistTicket = async () => {
-      try {
-        const storedRaw = await AsyncStorage.getItem(WISHLIST_TICKET_KEY);
-        if (!storedRaw) {
-          return;
-        }
-        const stored = JSON.parse(storedRaw);
-        const now = Date.now();
-        if (!stored?.expiresAt || stored.expiresAt <= now) {
-          await handleTicketExpiration();
-          return;
-        }
-        setTicketPurchasedAt(stored.purchasedAt ?? now);
-        setTicketExpiration(stored.expiresAt);
-        setProcessingTicket(true); // ✅ Keep ticket active during cooldown
-        setSupportTier((current) => (current === "full" ? current : "ticket"));
-        setSupportDetails((prev) => ({
-          ...prev,
-          methods: { ...prev.methods, ticket: true },
-        }));
-        if (stored.items) {
-          setWishlistItems((prev) => ({
-            ...prev,
-            ...stored.items,
-          }));
-        }
-      } catch (error) {
-        showWishlistSyncError();
-      }
-    };
-
-    restoreWishlistTicket();
-  }, [handleTicketExpiration, showWishlistSyncError]);
-
-  React.useEffect(() => {
-    if (!ticketExpiration) {
-      return;
-    }
-    const now = Date.now();
-    if (ticketExpiration <= now) {
-      handleTicketExpiration();
-      return;
-    }
-    const timeout = setTimeout(() => {
-      handleTicketExpiration();
-    }, ticketExpiration - now);
-
-    return () => clearTimeout(timeout);
-  }, [ticketExpiration, handleTicketExpiration]);
-
-  // Update countdown timer for 24-hour cooldown
-  React.useEffect(() => {
-    if (!processingTicket || !ticketExpiration) {
-      if (countdownIntervalRef.current) {
-        clearInterval(countdownIntervalRef.current);
-        countdownIntervalRef.current = null;
-      }
-      return;
-    }
-
-    const updateCountdown = () => {
-      const now = Date.now();
-      const timeLeft = ticketExpiration - now;
-
-      if (timeLeft <= 0) {
-        lastSecondsRef.current = 0;
-        // if nothing focused, update UI immediately, otherwise leave the ref and update later
-        if (!focusedWishlistInputRef.current) setSecondsLeft(0);
-        return;
-      }
-
-      // Convert milliseconds to seconds
-      const secondsRemaining = Math.ceil(timeLeft / 1000);
-      lastSecondsRef.current = secondsRemaining;
-
-      // only update visible UI when no wishlist input is focused — prevents input losing focus
-      if (!focusedWishlistInputRef.current) {
-        setSecondsLeft(secondsRemaining);
-      }
-    };
-
-    // Update immediately
-    updateCountdown();
-
-    // Set interval - use 1 second normally
-    countdownIntervalRef.current = setInterval(updateCountdown, 1000);
-
-    return () => {
-      if (countdownIntervalRef.current) {
-        clearInterval(countdownIntervalRef.current);
-        countdownIntervalRef.current = null;
-      }
-    };
-  }, [processingTicket, ticketExpiration]);
-
-  React.useEffect(() => {
-    if (
-      !ticketExpiration ||
-      !ticketPurchasedAt ||
-      ticketExpiration <= Date.now()
-    ) {
-      return;
-    }
-
-    const syncWishlistItems = async () => {
-      await persistWishlistTicket({
-        purchasedAt: ticketPurchasedAt,
-        expiresAt: ticketExpiration,
-        items: wishlistItems,
-      });
-    };
-
-    syncWishlistItems();
-  }, [
-    wishlistItems,
-    ticketExpiration,
-    ticketPurchasedAt,
-    persistWishlistTicket,
-  ]);
 
   // Generate unique referral code based on user name
   const generateReferralCode = React.useMemo(() => {
@@ -327,7 +128,6 @@ export const SettingsScreen = ({ navigation }) => {
   const settingTitleMap = React.useMemo(
     () => ({
       supportAuri: "Support Auri",
-      wishlistProgram: "Wishlist Program",
       shopping: "Shopping",
       shoppingPreferences: "Preferences",
       becomeSeller: "Become a Seller",
@@ -353,7 +153,7 @@ export const SettingsScreen = ({ navigation }) => {
       aboutSupport: "About",
       referrals: "Referral Rewards",
     }),
-    []
+    [],
   );
 
   const headerTitle = selectedSetting
@@ -379,56 +179,6 @@ export const SettingsScreen = ({ navigation }) => {
     }));
   };
 
-  const handleWishlistChange = React.useCallback((key, value) => {
-    setWishlistItems((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
-  }, []);
-
-  const handleWishlistFocus = React.useCallback((itemKey) => {
-    focusedWishlistInputRef.current = itemKey;
-  }, []);
-
-  const handleWishlistBlur = React.useCallback((itemKey) => {
-    // clear focused marker
-    if (focusedWishlistInputRef.current === itemKey) {
-      focusedWishlistInputRef.current = null;
-    }
-    // Don't update UI on blur - let the timer continue updating naturally
-  }, []);
-
-  const WishlistItemInput = React.memo(
-    ({ itemKey, index, isEditable, value }) => {
-      // keep a ref so we could focus programmatically later if needed
-      const inputRef = React.useRef(null);
-
-      return (
-        <TextInput
-          ref={inputRef}
-          style={[
-            styles.textInput,
-            !isEditable && styles.textInputDisabled,
-            { color: theme.text, opacity: isEditable ? 1 : 0.5 },
-          ]}
-          placeholder={`Item ${index + 1}`}
-          placeholderTextColor={theme.subText}
-          value={value}
-          onChangeText={(text) => handleWishlistChange(itemKey, text)}
-          editable={isEditable}
-          scrollEnabled={false}
-          multiline={false}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          blurOnSubmit={false}
-          onFocus={() => handleWishlistFocus(itemKey)}
-          onBlur={() => handleWishlistBlur(itemKey)}
-        />
-      );
-    }
-  );
-
   const openPayPal = async () => {
     try {
       await Linking.openURL("https://www.paypal.me/aurisupport/10");
@@ -436,26 +186,6 @@ export const SettingsScreen = ({ navigation }) => {
         ...prev,
         methods: { ...prev.methods, paypal: true },
       }));
-      // PayPal donation unlocks FULL tier (3 items)
-      setSupportTier("full");
-      setSupportMessage(
-        "PayPal donation confirmed! You've unlocked the full Wishlist Program (3 items)."
-      );
-
-      // Start countdown timer for 3 minutes
-      const purchasedAt = Date.now();
-      const expiresAt = purchasedAt + 24 * 60 * 60 * 1000;
-      setTicketPurchasedAt(purchasedAt);
-      setTicketExpiration(expiresAt);
-      setProcessingTicket(true);
-
-      // Save to AsyncStorage
-      persistWishlistTicket({
-        purchasedAt,
-        expiresAt,
-        items: wishlistItems,
-        method: "PayPal",
-      });
     } catch (error) {
       Alert.alert("Unable to open PayPal", "Please try again later.");
     }
@@ -467,29 +197,6 @@ export const SettingsScreen = ({ navigation }) => {
       methods: { ...prev.methods, gcash: true },
       gcashVisible: !prev.gcashVisible,
     }));
-    // Start countdown timer to activate 3 items input within 3 minutes
-    if (!supportDetails.gcashVisible) {
-      // GCash donation unlocks FULL tier (3 items)
-      setSupportTier("full");
-      setSupportMessage(
-        "GCash donation confirmed! You've unlocked the full Wishlist Program (3 items)."
-      );
-
-      // Start countdown timer for 24 hours
-      const purchasedAt = Date.now();
-      const expiresAt = purchasedAt + 24 * 60 * 60 * 1000;
-      setTicketPurchasedAt(purchasedAt);
-      setTicketExpiration(expiresAt);
-      setProcessingTicket(true);
-
-      // Save to AsyncStorage
-      persistWishlistTicket({
-        purchasedAt,
-        expiresAt,
-        items: wishlistItems,
-        method: "GCash",
-      });
-    }
   };
 
   const downloadGcashQR = async () => {
@@ -497,7 +204,7 @@ export const SettingsScreen = ({ navigation }) => {
       if (!FileSystem.documentDirectory) {
         Alert.alert(
           "Download unavailable",
-          "Device storage is not accessible."
+          "Device storage is not accessible.",
         );
         return;
       }
@@ -534,274 +241,6 @@ export const SettingsScreen = ({ navigation }) => {
     }
   };
 
-  const buyTicket = () => {
-    // Prevent buying a ticket when there are unlocked but unfilled wishlist slots.
-    const hasUnfilledItems =
-      unlockedSlots > 0 &&
-      ((unlockedSlots >= 1 && !wishlistItems.item1?.trim()) ||
-        (unlockedSlots >= 2 && !wishlistItems.item2?.trim()) ||
-        (unlockedSlots >= 3 && !wishlistItems.item3?.trim()));
-
-    if (hasUnfilledItems) {
-      Alert.alert(
-        "Fill available wishlist slots first",
-        `You currently have ${unlockedSlots} unlocked wishlist slot${
-          unlockedSlots > 1 ? "s" : ""
-        }. Please fill ${
-          unlockedSlots === 1 ? "Item 1" : "your available items"
-        } before buying another ticket. After you submit, you can buy another ticket or donate again after 24 hours.`,
-        [{ text: "OK", onPress: () => {} }]
-      );
-      return;
-    }
-
-    // present choices
-    Alert.alert(
-      "Buy Ticket",
-      "Choose your payment method",
-      [
-        {
-          text: "PayPal",
-          onPress: async () => {
-            try {
-              // open PayPal with prefilled amount (you can update amount if needed)
-              await Linking.openURL("https://www.paypal.me/aurisupport/5");
-            } catch (e) {
-              Alert.alert("Unable to open PayPal", "Please try again later.");
-              return;
-            }
-            // $5 ticket unlocks TICKET tier (1 item only)
-            setSupportTier("ticket");
-            setSupportMessage(
-              "$5 Ticket confirmed! You have 1 Wishlist entry unlocked."
-            );
-
-            // Set 24-hour expiration
-            const purchasedAt = Date.now();
-            const expiresAt = purchasedAt + 24 * 60 * 60 * 1000;
-            setTicketPurchasedAt(purchasedAt);
-            setTicketExpiration(expiresAt);
-            setProcessingTicket(true);
-
-            // Save to AsyncStorage
-            persistWishlistTicket({
-              purchasedAt,
-              expiresAt,
-              items: wishlistItems,
-              method: "Ticket",
-            });
-          },
-        },
-        {
-          text: "GCash (Scan QR)",
-          onPress: () => {
-            // show QR and start processing
-            setSupportDetails((prev) => ({
-              ...prev,
-              gcashVisible: true,
-              methods: { ...prev.methods, gcash: true },
-            }));
-
-            // $5 ticket unlocks TICKET tier (1 item only)
-            setSupportTier("ticket");
-            setSupportMessage(
-              "$5 Ticket confirmed! You have 1 Wishlist entry unlocked."
-            );
-
-            // Set 24-hour expiration
-            const purchasedAt = Date.now();
-            const expiresAt = purchasedAt + 24 * 60 * 60 * 1000;
-            setTicketPurchasedAt(purchasedAt);
-            setTicketExpiration(expiresAt);
-            setProcessingTicket(true);
-
-            // Save to AsyncStorage
-            persistWishlistTicket({
-              purchasedAt,
-              expiresAt,
-              items: wishlistItems,
-              method: "Ticket",
-            });
-          },
-        },
-        { text: "Cancel", style: "cancel" },
-      ],
-      { cancelable: true }
-    );
-  };
-
-  const startProcessingTimer = (method, duration = 60) => {
-    // avoid double starts
-    if (processingTicket) return;
-
-    setProcessingTicket(true);
-    setSecondsLeft(duration);
-
-    // clear any existing timer (safety)
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-
-    // Show 60-second payment processing countdown
-    timerRef.current = setInterval(() => {
-      setSecondsLeft((s) => {
-        if (s <= 1) {
-          clearInterval(timerRef.current);
-          timerRef.current = null;
-          finalizeTicket(method);
-          return 0;
-        }
-        return s - 1;
-      });
-    }, 1000);
-  };
-
-  const finalizeTicket = (method) => {
-    // mark ticket delivered in UI
-    setSupportDetails((prev) => ({
-      ...prev,
-      methods: { ...prev.methods, ticket: true },
-    }));
-    setSupportTier((current) => (current === "full" ? current : "ticket"));
-    setSupportMessage(
-      `Ticket confirmed via ${method}. You have 1 Wishlist entry unlocked.`
-    );
-
-    // Keep processing state true for 24 hours (cooldown period)
-    const purchasedAt = Date.now();
-    const expiresAt = purchasedAt + 24 * 60 * 60 * 1000;
-
-    // Stop the 60-second payment processing timer
-    setSecondsLeft(0);
-
-    // Keep processingTicket true for the full 24-hour cooldown
-    // It will be set to false when handleTicketExpiration is called
-    setTicketPurchasedAt(purchasedAt);
-    setTicketExpiration(expiresAt);
-
-    // Save to AsyncStorage
-    const ticketData = {
-      purchasedAt,
-      expiresAt,
-      items: wishlistItems,
-      method,
-    };
-    persistWishlistTicket(ticketData);
-
-    Alert.alert(
-      "Success",
-      "Your ticket has been confirmed! You have 24 hours to use your wishlist entry."
-    );
-  };
-
-  const joinWishlist = () => {
-    if (!canJoinWishlist) {
-      Alert.alert(
-        "Wishlist locked",
-        "Donate $10+ or buy a ticket to unlock Wishlist access."
-      );
-      return;
-    }
-    setSelectedSetting("wishlistProgram");
-  };
-
-  const submitWishlist = async () => {
-    if (unlockedSlots === 0) {
-      Alert.alert(
-        "Wishlist locked",
-        "Donate or buy a ticket to unlock the Wishlist Program."
-      );
-      return;
-    }
-    const trimmed = {
-      item1: (wishlistItems.item1 || "").trim(),
-      item2: (wishlistItems.item2 || "").trim(),
-      item3: (wishlistItems.item3 || "").trim(),
-    };
-    if (unlockedSlots === 1 && !trimmed.item1) {
-      Alert.alert("Missing item", "Please fill Item 1 before submitting.");
-      return;
-    }
-    if (
-      unlockedSlots === 3 &&
-      (!trimmed.item1 || !trimmed.item2 || !trimmed.item3)
-    ) {
-      Alert.alert(
-        "Missing items",
-        "Please fill Item 1, Item 2 and Item 3 before submitting."
-      );
-      return;
-    }
-
-    try {
-      // Check if mail is available
-      const isAvailable = await MailComposer.isAvailableAsync();
-      if (!isAvailable) {
-        Alert.alert(
-          "Mail not available",
-          "Please set up an email account on your device."
-        );
-        return;
-      }
-
-      // Format wishlist items
-      const wishlistText = `
-Item 1: ${trimmed.item1 || "Not specified"}
-Item 2: ${trimmed.item2 || "Not specified"}
-Item 3: ${trimmed.item3 || "Not specified"}
-      `.trim();
-
-      // Show alert about screenshot proof
-      Alert.alert(
-        "Screenshot for Proof",
-        "Please take a screenshot of this submission. Our team may ask to see it as proof of your wishlist submission.",
-        [
-          {
-            text: "OK",
-            onPress: async () => {
-              // Open mail composer with pre-filled data
-              await MailComposer.composeAsync({
-                recipients: ["innoxation.tech@gmail.com"],
-                subject: `Wishlist Submission from ${
-                  currentUser?.name || "Auri User"
-                }`,
-                body: `
-User: ${currentUser?.name || "Auri User"}
-Email: ${currentUser?.email || "unknown@email.com"}
-User ID: ${authUserId}
-Support Tier: ${supportTier}
-Submitted: ${new Date().toLocaleString()}
-
-📋 Wishlist Items:
-${wishlistText}
-
----
-This email was sent from the Auri app.
-                `.trim(),
-              });
-
-              setWishlistItems((prev) => ({
-                ...prev,
-                ...trimmed,
-              }));
-              setSupportDetails((prev) => ({
-                ...prev,
-                wishlistSubmitted: true,
-              }));
-            },
-          },
-        ]
-      );
-    } catch (error) {
-      console.error("Wishlist submission error:", error);
-      Alert.alert(
-        "Error",
-        error?.message || "Unable to open email. Please try again."
-      );
-    }
-  };
-
   const openExternalLink = React.useCallback(
     async (url, fallbackMessage = "Unable to open link.") => {
       try {
@@ -815,38 +254,38 @@ This email was sent from the Auri app.
         Alert.alert("Unavailable", fallbackMessage);
       }
     },
-    []
+    [],
   );
 
   const handleHelpCenter = React.useCallback(() => {
     openExternalLink(
       "mailto:innoxation.tech@gmail.com",
-      "Unable to open the Help Center."
+      "Unable to open the Help Center.",
     );
   }, [openExternalLink]);
 
   const handleSupportEmail = React.useCallback(() => {
     openExternalLink(
       "mailto:innoxation.tech@gmail.com",
-      "Unable to open your mail app."
+      "Unable to open your mail app.",
     );
   }, [openExternalLink]);
 
   const handleSystemStatus = React.useCallback(() => {
     openExternalLink(
       "https://status.auri.app",
-      "Unable to open the status page."
+      "Unable to open the status page.",
     );
   }, [openExternalLink]);
 
   const handleAbout = React.useCallback(() => {
-    Alert.alert("About Auri", "Version 1.0.0\n© Innoxation Tech Inc. 2025.");
+    Alert.alert("About Auri", "Version 2.0.0\n© Innoxation Tech Inc. 2026.");
   }, []);
 
   const handleUpdatePassword = React.useCallback(() => {
     Alert.alert(
       "Update Password",
-      "Password updates will be available in a future release."
+      "Password updates will be available in a future release.",
     );
   }, []);
 
@@ -873,7 +312,7 @@ This email was sent from the Auri app.
       await Clipboard.setStringAsync(referralDetails.code);
       Alert.alert(
         "Copied!",
-        `Referral code "${referralDetails.code}" copied to clipboard.`
+        `Referral code "${referralDetails.code}" copied to clipboard.`,
       );
     } catch (error) {
       Alert.alert("Error", "Failed to copy code to clipboard.");
@@ -883,20 +322,20 @@ This email was sent from the Auri app.
   const handleManageReferrals = React.useCallback(() => {
     Alert.alert(
       "Manage Referrals",
-      "Referral dashboard coming soon inside the app."
+      "Referral dashboard coming soon inside the app.",
     );
   }, []);
   const handleManageIntegrations = React.useCallback(() => {
     Alert.alert(
       "Sync Platforms",
-      "Cross-app syncing is rolling out soon. Email labs@innoxation.com to request early access."
+      "Cross-app syncing is rolling out soon. Email labs@innoxation.com to request early access.",
     );
   }, []);
 
   const handleTwoFactorLearnMore = React.useCallback(() => {
     openExternalLink(
       "https://www.csoonline.com/article/563753/two-factor-authentication-2fa-explained.html",
-      "Unable to open the security guide."
+      "Unable to open the security guide.",
     );
   }, [openExternalLink]);
 
@@ -911,33 +350,33 @@ This email was sent from the Auri app.
             // Navigate to search/explore screen to find users to block
             Alert.alert(
               "Coming Soon",
-              "Block account search feature is coming soon. For now, you can manage blocked accounts from the Explore screen."
+              "Block account search feature is coming soon. For now, you can manage blocked accounts from the Explore screen.",
             );
           },
         },
         { text: "Cancel", onPress: () => {} },
-      ]
+      ],
     );
   }, []);
 
   const handlePrivacyGuide = React.useCallback(() => {
     openExternalLink(
       "https://www.profiletrace.ai/resources/privacy-guide/",
-      "Unable to open the privacy guide."
+      "Unable to open the privacy guide.",
     );
   }, [openExternalLink]);
 
   const handleScheduleQuietHours = React.useCallback(() => {
     Alert.alert(
       "Quiet Hours",
-      "Custom quiet hours will be available in an upcoming update"
+      "Custom quiet hours will be available in an upcoming update",
     );
   }, []);
 
   const handleMediaHelpArticle = React.useCallback(() => {
     openExternalLink(
       "https://www.grabdigitalmarketing.com/learn-digital-marketing/uploading-managing-videos/",
-      "Unable to open media tips."
+      "Unable to open media tips.",
     );
   }, [openExternalLink]);
 
@@ -1070,7 +509,7 @@ This email was sent from the Auri app.
         onPress={() => setShowGcashPopup(true)}
       >
         <Image
-          source={require("../../../assets/photos/gcash_logo.png")}
+          source={{ uri: 'https://th.bing.com/th/id/OIP.rL_QkyaEfKgyIBpGTEgq9QAAAA?w=187&h=187&c=7&r=0&o=7&dpr=1.5&pid=1.7&rm=3' }}
           style={[styles.paymentIcon, { borderRadius: 10 }]}
         />
         <View style={{ flex: 1 }}>
@@ -1087,8 +526,8 @@ This email was sent from the Auri app.
         onPress={() => setShowPaypalPopup(true)}
       >
         <Image
-          source={require("../../../assets/photos/paypal_logo.png")}
-          style={styles.paymentIcon}
+          source={{ uri: 'https://th.bing.com/th/id/OIP.FtLN4CiwV6jwnXMfIDGS2QHaHa?w=177&h=180&c=7&r=0&o=7&dpr=1.5&pid=1.7&rm=3' }}
+          style={[styles.paymentIcon, { borderRadius: 10 }]}
         />
         <View style={{ flex: 1 }}>
           <Text style={[styles.label, { color: theme.text }]}>PayPal</Text>
@@ -1104,8 +543,8 @@ This email was sent from the Auri app.
         onPress={() => setShowCardsPopup(true)}
       >
         <Image
-          source={require("../../../assets/photos/cards.png")}
-          style={styles.paymentIcon}
+          source={{ uri: 'https://th.bing.com/th/id/OIP.E6olZ2NeGRb1qmT0uLTp5AHaHa?w=179&h=180&c=7&r=0&o=7&dpr=1.5&pid=1.7&rm=3' }}
+          style={[styles.paymentIcon, { borderRadius: 10 }]}
         />
         <View style={{ flex: 1 }}>
           <Text style={[styles.label, { color: theme.text }]}>
@@ -1123,8 +562,8 @@ This email was sent from the Auri app.
         onPress={() => setShowCashPopup(true)}
       >
         <Image
-          source={require("../../../assets/photos/cash.png")}
-          style={styles.paymentIcon}
+          source={{ uri: 'https://th.bing.com/th/id/OIP.A2e7RjxKydaExeMJMgUhJAHaHa?w=202&h=202&c=7&r=0&o=7&dpr=1.5&pid=1.7&rm=3' }}
+          style={[styles.paymentIcon, { borderRadius: 10 }]}
         />
         <View style={{ flex: 1 }}>
           <Text style={[styles.label, { color: theme.text }]}>
@@ -1152,7 +591,8 @@ This email was sent from the Auri app.
             { color: theme.subText, textAlign: "center" },
           ]}
         >
-          💡 If there is a method you would like to add to make Auri feel more secure, easy and seamless please let us know.
+          💡 If there is a method you would like to add to make Auri feel more
+          secure, easy and seamless please let us know.
         </Text>
       </View>
 
@@ -1537,7 +977,7 @@ This email was sent from the Auri app.
         </Text>
       </TouchableOpacity>
       <Text style={[styles.footerText, { color: theme.subText }]}>
-        Version 1.0.0 - Innoxation Tech Inc, 2025. Together, we build the future
+        Version 2.0.0 - Innoxation Tech Inc, 2026. Together, we build the future
       </Text>
     </View>
   );
@@ -1581,278 +1021,389 @@ This email was sent from the Auri app.
   const renderShoppingPreferencesContent = () => (
     <View style={styles.shoppingCard}>
       <Text style={[styles.shoppingCardSubtitle, { color: theme.subText }]}>
-            Customize your shopping experience with personalized preferences and advanced settings.
-          </Text>
+        Customize your shopping experience with personalized preferences and
+        advanced settings.
+      </Text>
 
       <View style={styles.shoppingCardContent}>
         <View style={styles.shoppingPreferenceGroup}>
-          <Text style={[styles.shoppingPreferenceHeader, { color: theme.text }]}>
+          <Text
+            style={[styles.shoppingPreferenceHeader, { color: theme.text }]}
+          >
             Basic Preferences
           </Text>
-        
-        {/* Region */}
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs }]}>
-          Show items from
-        </Text>
-        <View style={styles.pillGroup}>
-          {["Local", "Nationwide", "Global"].map((item) => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.optionPill,
-                shoppingPreferences.region === item && styles.optionPillSelected,
-              ]}
-              onPress={() => handleShoppingPreferenceChange("region", item)}
-            >
-              <Text
+
+          {/* Region */}
+          <Text
+            style={[
+              styles.subText,
+              { color: theme.subText, marginBottom: spacing.xs },
+            ]}
+          >
+            Show items from
+          </Text>
+          <View style={styles.pillGroup}>
+            {["Local", "Nationwide", "Global"].map((item) => (
+              <TouchableOpacity
+                key={item}
                 style={[
-                  styles.optionPillText,
-                  { color: theme.subText },
-                  shoppingPreferences.region === item && styles.optionPillTextSelected,
+                  styles.optionPill,
+                  shoppingPreferences.region === item &&
+                    styles.optionPillSelected,
                 ]}
+                onPress={() => handleShoppingPreferenceChange("region", item)}
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+                <Text
+                  style={[
+                    styles.optionPillText,
+                    { color: theme.subText },
+                    shoppingPreferences.region === item &&
+                      styles.optionPillTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
-        {/* Price Comfort */}
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs, marginTop: spacing.md }]}>
-          Price comfort
-        </Text>
-        <View style={styles.pillGroup}>
-          {["Budget-friendly", "Balanced", "Premium"].map((item) => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.optionPill,
-                shoppingPreferences.priceComfort === item && styles.optionPillSelected,
-              ]}
-              onPress={() => handleShoppingPreferenceChange("priceComfort", item)}
-            >
-              <Text
+          {/* Price Comfort */}
+          <Text
+            style={[
+              styles.subText,
+              {
+                color: theme.subText,
+                marginBottom: spacing.xs,
+                marginTop: spacing.md,
+              },
+            ]}
+          >
+            Price comfort
+          </Text>
+          <View style={styles.pillGroup}>
+            {["Budget-friendly", "Balanced", "Premium"].map((item) => (
+              <TouchableOpacity
+                key={item}
                 style={[
-                  styles.optionPillText,
-                  { color: theme.subText },
-                  shoppingPreferences.priceComfort === item && styles.optionPillTextSelected,
+                  styles.optionPill,
+                  shoppingPreferences.priceComfort === item &&
+                    styles.optionPillSelected,
                 ]}
+                onPress={() =>
+                  handleShoppingPreferenceChange("priceComfort", item)
+                }
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+                <Text
+                  style={[
+                    styles.optionPillText,
+                    { color: theme.subText },
+                    shoppingPreferences.priceComfort === item &&
+                      styles.optionPillTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
-        {/* Delivery Time */}
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs, marginTop: spacing.md }]}>
-          Preferred delivery time
-        </Text>
-        <View style={styles.pillGroup}>
-          {["Any", "Same day", "Next day"].map((item) => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.optionPill,
-                shoppingPreferences.deliveryTime === item && styles.optionPillSelected,
-              ]}
-              onPress={() => handleShoppingPreferenceChange("deliveryTime", item)}
-            >
-              <Text
+          {/* Delivery Time */}
+          <Text
+            style={[
+              styles.subText,
+              {
+                color: theme.subText,
+                marginBottom: spacing.xs,
+                marginTop: spacing.md,
+              },
+            ]}
+          >
+            Preferred delivery time
+          </Text>
+          <View style={styles.pillGroup}>
+            {["Any", "Same day", "Next day"].map((item) => (
+              <TouchableOpacity
+                key={item}
                 style={[
-                  styles.optionPillText,
-                  { color: theme.subText },
-                  shoppingPreferences.deliveryTime === item && styles.optionPillTextSelected,
+                  styles.optionPill,
+                  shoppingPreferences.deliveryTime === item &&
+                    styles.optionPillSelected,
                 ]}
+                onPress={() =>
+                  handleShoppingPreferenceChange("deliveryTime", item)
+                }
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.optionPillText,
+                    { color: theme.subText },
+                    shoppingPreferences.deliveryTime === item &&
+                      styles.optionPillTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Autoplay */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Autoplay highlights
+            </Text>
+            <Switch
+              value={shoppingPreferences.autoplay}
+              onValueChange={() => handleShoppingPreferenceToggle("autoplay")}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
         </View>
 
-        {/* Autoplay */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Autoplay highlights</Text>
-          <Switch
-            value={shoppingPreferences.autoplay}
-            onValueChange={() => handleShoppingPreferenceToggle("autoplay")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-      </View>
+        <View style={styles.divider} />
 
-      <View style={styles.divider} />
+        {/* Sort & Filter Settings */}
+        <View style={styles.subBlock}>
+          <Text
+            style={[
+              styles.label,
+              { color: theme.text, marginBottom: spacing.sm },
+            ]}
+          >
+            Sort & Filter Settings
+          </Text>
 
-      {/* Sort & Filter Settings */}
-      <View style={styles.subBlock}>
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
-          Sort & Filter Settings
-        </Text>
-
-        {/* Sort By */}
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs }]}>
-          Default sorting
-        </Text>
-        <View style={styles.pillGroup}>
-          {["Relevance", "Price Low-High", "Price High-Low", "Newest", "Rating"].map((item) => (
-            <TouchableOpacity
-              key={item}
-              style={[
-                styles.optionPill,
-                shoppingPreferences.sortBy === item && styles.optionPillSelected,
-              ]}
-              onPress={() => handleShoppingPreferenceChange("sortBy", item)}
-            >
-              <Text
+          {/* Sort By */}
+          <Text
+            style={[
+              styles.subText,
+              { color: theme.subText, marginBottom: spacing.xs },
+            ]}
+          >
+            Default sorting
+          </Text>
+          <View style={styles.pillGroup}>
+            {[
+              "Relevance",
+              "Price Low-High",
+              "Price High-Low",
+              "Newest",
+              "Rating",
+            ].map((item) => (
+              <TouchableOpacity
+                key={item}
                 style={[
-                  styles.optionPillText,
-                  { color: theme.subText },
-                  shoppingPreferences.sortBy === item && styles.optionPillTextSelected,
+                  styles.optionPill,
+                  shoppingPreferences.sortBy === item &&
+                    styles.optionPillSelected,
                 ]}
+                onPress={() => handleShoppingPreferenceChange("sortBy", item)}
               >
-                {item}
-              </Text>
-            </TouchableOpacity>
-          ))}
+                <Text
+                  style={[
+                    styles.optionPillText,
+                    { color: theme.subText },
+                    shoppingPreferences.sortBy === item &&
+                      styles.optionPillTextSelected,
+                  ]}
+                >
+                  {item}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Filter Options */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Minimum 4★ rating
+            </Text>
+            <Switch
+              value={shoppingPreferences.minimumRating >= 4}
+              onValueChange={(value) =>
+                handleShoppingPreferenceChange("minimumRating", value ? 4 : 0)
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Discount only
+            </Text>
+            <Switch
+              value={shoppingPreferences.discountOnly}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("discountOnly")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Free shipping
+            </Text>
+            <Switch
+              value={shoppingPreferences.freeShipping}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("freeShipping")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              In stock only
+            </Text>
+            <Switch
+              value={shoppingPreferences.inStock}
+              onValueChange={() => handleShoppingPreferenceToggle("inStock")}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              On sale items
+            </Text>
+            <Switch
+              value={shoppingPreferences.onSale}
+              onValueChange={() => handleShoppingPreferenceToggle("onSale")}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
         </View>
 
-        {/* Filter Options */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Minimum 4★ rating</Text>
-          <Switch
-            value={shoppingPreferences.minimumRating >= 4}
-            onValueChange={(value) => handleShoppingPreferenceChange("minimumRating", value ? 4 : 0)}
-            trackColor={{ true: colors.peach }}
-          />
+        <View style={styles.divider} />
+
+        {/* Customization Choices */}
+        <View style={styles.subBlock}>
+          <Text
+            style={[
+              styles.label,
+              { color: theme.text, marginBottom: spacing.sm },
+            ]}
+          >
+            Customization Choices
+          </Text>
+
+          {/* Grid/List View */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Grid view (vs List view)
+            </Text>
+            <Switch
+              value={shoppingPreferences.gridView}
+              onValueChange={() => handleShoppingPreferenceToggle("gridView")}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          {/* Items per Page */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Show {shoppingPreferences.itemsPerPage} items per page
+            </Text>
+            <Switch
+              value={shoppingPreferences.itemsPerPage === 20}
+              onValueChange={(value) =>
+                handleShoppingPreferenceChange("itemsPerPage", value ? 20 : 10)
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          {/* Auto-refresh */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Auto-refresh listings
+            </Text>
+            <Switch
+              value={shoppingPreferences.autoRefresh}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("autoRefresh")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
         </View>
 
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Discount only</Text>
-          <Switch
-            value={shoppingPreferences.discountOnly}
-            onValueChange={() => handleShoppingPreferenceToggle("discountOnly")}
-            trackColor={{ true: colors.peach }}
-          />
+        <View style={styles.divider} />
+
+        {/* Advanced Settings */}
+        <View style={styles.subBlock}>
+          <Text
+            style={[
+              styles.label,
+              { color: theme.text, marginBottom: spacing.sm },
+            ]}
+          >
+            Advanced Settings
+          </Text>
+
+          {/* Data Saver Mode */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Data saver mode
+            </Text>
+            <Switch
+              value={shoppingPreferences.dataSaverMode}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("dataSaverMode")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          {/* Offline Browsing */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Offline browsing
+            </Text>
+            <Switch
+              value={shoppingPreferences.offlineBrowsing}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("offlineBrowsing")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+
+          {/* Push Notifications for Deals */}
+          <View style={styles.toggleRow}>
+            <Text style={[styles.label, { color: theme.text }]}>
+              Push notifications for deals
+            </Text>
+            <Switch
+              value={shoppingPreferences.pushNotificationsDeals}
+              onValueChange={() =>
+                handleShoppingPreferenceToggle("pushNotificationsDeals")
+              }
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
         </View>
 
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Free shipping</Text>
-          <Switch
-            value={shoppingPreferences.freeShipping}
-            onValueChange={() => handleShoppingPreferenceToggle("freeShipping")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>In stock only</Text>
-          <Switch
-            value={shoppingPreferences.inStock}
-            onValueChange={() => handleShoppingPreferenceToggle("inStock")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>On sale items</Text>
-          <Switch
-            value={shoppingPreferences.onSale}
-            onValueChange={() => handleShoppingPreferenceToggle("onSale")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-      </View>
-
-      <View style={styles.divider} />
-
-      {/* Customization Choices */}
-      <View style={styles.subBlock}>
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
-          Customization Choices
+        <Text style={[styles.footerText, { color: theme.subText }]}>
+          Your preferences are automatically saved and will enhance your
+          shopping experience across Auri.
         </Text>
-
-        {/* Grid/List View */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Grid view (vs List view)</Text>
-          <Switch
-            value={shoppingPreferences.gridView}
-            onValueChange={() => handleShoppingPreferenceToggle("gridView")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        {/* Items per Page */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Show {shoppingPreferences.itemsPerPage} items per page</Text>
-          <Switch
-            value={shoppingPreferences.itemsPerPage === 20}
-            onValueChange={(value) => handleShoppingPreferenceChange("itemsPerPage", value ? 20 : 10)}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        {/* Auto-refresh */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Auto-refresh listings</Text>
-          <Switch
-            value={shoppingPreferences.autoRefresh}
-            onValueChange={() => handleShoppingPreferenceToggle("autoRefresh")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
       </View>
-
-      <View style={styles.divider} />
-
-      {/* Advanced Settings */}
-      <View style={styles.subBlock}>
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
-          Advanced Settings
-        </Text>
-
-        {/* Data Saver Mode */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Data saver mode</Text>
-          <Switch
-            value={shoppingPreferences.dataSaverMode}
-            onValueChange={() => handleShoppingPreferenceToggle("dataSaverMode")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        {/* Offline Browsing */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Offline browsing</Text>
-          <Switch
-            value={shoppingPreferences.offlineBrowsing}
-            onValueChange={() => handleShoppingPreferenceToggle("offlineBrowsing")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-
-        {/* Push Notifications for Deals */}
-        <View style={styles.toggleRow}>
-          <Text style={[styles.label, { color: theme.text }]}>Push notifications for deals</Text>
-          <Switch
-            value={shoppingPreferences.pushNotificationsDeals}
-            onValueChange={() => handleShoppingPreferenceToggle("pushNotificationsDeals")}
-            trackColor={{ true: colors.peach }}
-          />
-        </View>
-      </View>
-
-      <Text style={[styles.footerText, { color: theme.subText }]}>
-        Your preferences are automatically saved and will enhance your shopping experience across Auri.
-      </Text>
     </View>
-  </View>
   );
 
   const renderBecomeSellerContent = () => (
     <View style={styles.subBlock}>
-      <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.lg }]}>
-        Ready to start selling on Auri? Join our marketplace and start reaching customers today.
+      <Text
+        style={[
+          styles.subText,
+          { color: theme.subText, marginBottom: spacing.lg },
+        ]}
+      >
+        Ready to start selling on Auri? Join our marketplace and start reaching
+        customers today.
       </Text>
 
       <View
@@ -1865,16 +1416,36 @@ This email was sent from the Auri app.
           },
         ]}
       >
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
+        <Text
+          style={[
+            styles.label,
+            { color: theme.text, marginBottom: spacing.sm },
+          ]}
+        >
           🚀 Why Sell on Auri?
         </Text>
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs }]}>
+        <Text
+          style={[
+            styles.subText,
+            { color: theme.subText, marginBottom: spacing.xs },
+          ]}
+        >
           • Reach outside engaged
         </Text>
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs }]}>
+        <Text
+          style={[
+            styles.subText,
+            { color: theme.subText, marginBottom: spacing.xs },
+          ]}
+        >
           • Low fees and secure payments
         </Text>
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.xs }]}>
+        <Text
+          style={[
+            styles.subText,
+            { color: theme.subText, marginBottom: spacing.xs },
+          ]}
+        >
           • Built-in analytics and insights
         </Text>
         <Text style={[styles.subText, { color: theme.subText }]}>
@@ -1885,29 +1456,47 @@ This email was sent from the Auri app.
       <Button
         title="Go to Dashboard"
         variant="ghost"
-        onPress={() => Linking.openURL("https://auri-sellers.vercel.app")}
-        style={{ marginBottom: spacing.md }}
+        //onPress={() => Linking.openURL("https://auri-sellers.vercel.app")}
+        style={{ marginBottom: spacing.md, opacity: 0.75 }}
       />
 
       <Text style={[styles.subText, { color: theme.subText }]}>
-        By clicking "Go to Dashboard", you'll be redirected to our seller portal where you can set up your shop, add products, and start selling.
+        By clicking "Go to Dashboard", you'll be redirected to our seller portal
+        where you can set up your shop, add products, and start selling.
       </Text>
     </View>
   );
 
   const renderShoppingContent = () => (
     <View style={styles.subBlock}>
-      <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.lg }]}>
-        Customize your shopping experience and explore selling opportunities on Auri.
+      <Text
+        style={[
+          styles.subText,
+          { color: theme.subText, marginBottom: spacing.lg },
+        ]}
+      >
+        Customize your shopping experience and explore selling opportunities on
+        Auri.
       </Text>
-      
+
       {/* Shopping Preferences */}
       <View style={styles.subBlock}>
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
+        <Text
+          style={[
+            styles.label,
+            { color: theme.text, marginBottom: spacing.sm },
+          ]}
+        >
           Shopping Preferences
         </Text>
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.md }]}>
-          Set up your personalized shopping preferences including region, pricing, and delivery options.
+        <Text
+          style={[
+            styles.subText,
+            { color: theme.subText, marginBottom: spacing.md },
+          ]}
+        >
+          Set up your personalized shopping preferences including region,
+          pricing, and delivery options.
         </Text>
         <Button
           title="Customize Preferences"
@@ -1915,16 +1504,27 @@ This email was sent from the Auri app.
           onPress={() => setSelectedSetting("shoppingPreferences")}
         />
       </View>
-      
+
       <View style={styles.divider} />
-      
+
       {/* Become a Seller */}
       <View style={styles.subBlock}>
-        <Text style={[styles.label, { color: theme.text, marginBottom: spacing.sm }]}>
+        <Text
+          style={[
+            styles.label,
+            { color: theme.text, marginBottom: spacing.sm },
+          ]}
+        >
           Become a Seller
         </Text>
-        <Text style={[styles.subText, { color: theme.subText, marginBottom: spacing.md }]}>
-          Ready to start selling on Auri? Set up your seller dashboard and start reaching customers today.
+        <Text
+          style={[
+            styles.subText,
+            { color: theme.subText, marginBottom: spacing.md },
+          ]}
+        >
+          Ready to start selling on Auri? Set up your seller dashboard and start
+          reaching customers today.
         </Text>
         <Button
           title="Go to Dashboard"
@@ -1942,8 +1542,7 @@ This email was sent from the Auri app.
           <Section title="Support Auri">
             <View style={styles.subSectionContent}>
               <Text style={[styles.subTextLarge, { color: theme.subText }]}>
-                Support Auri's growth by donating $10 and gain access to the
-                Wishlist Program
+                Support Auri's growth by donating $10 and gain access to Auri perks has a thank you message.
               </Text>
               <View style={styles.subBlock}>
                 <Text style={[styles.label, { color: theme.subText }]}>
@@ -2017,135 +1616,11 @@ This email was sent from the Auri app.
                   </TouchableOpacity>
                 ) : null}
               </View>
-              <View style={styles.subBlock}>
-                <Text
-                  style={[
-                    styles.label,
-                    { color: theme.subText, marginTop: spacing.md },
-                  ]}
-                >
-                  Buy a wishlist ticket for $5 instead
-                </Text>
-                <TouchableOpacity
-                  style={[
-                    styles.actionButton,
-                    { backgroundColor: colors.peach },
-                    (processingTicket || wishlistProgramDisabled) &&
-                      styles.disabledActionButton,
-                  ]}
-                  onPress={wishlistProgramDisabled ? undefined : buyTicket}
-                  disabled={processingTicket || wishlistProgramDisabled}
-                >
-                  <Text style={styles.actionButtonText}>Buy $5 Ticket</Text>
-                </TouchableOpacity>
-                {wishlistProgramDisabled ? (
-                  <Text
-                    style={[
-                      styles.footerText,
-                      { color: theme.subText, textAlign: "center" },
-                    ]}
-                  >
-                    Ticket sales are paused while cooling down
-                  </Text>
-                ) : null}
-              </View>
-              <View
-                style={[
-                  styles.placeholderCard,
-                  {
-                    borderColor: "rgba(255,255,255,0.2)",
-                    backgroundColor: processingTicket
-                      ? "rgba(0,0,0,0.06)"
-                      : "rgba(255,255,255,0.05)",
-                    opacity: processingTicket ? 0.9 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.label, { color: theme.text }]}>
-                  Your Current Support Tier
-                </Text>
 
-                {processingTicket ? (
-                  <View
-                    style={{
-                      alignItems: "center",
-                      paddingVertical: spacing.md,
-                    }}
-                  >
-                    <Text style={[styles.footerText, { color: theme.subText }]}>
-                      Ticket Active — 24-hour cooldown
-                    </Text>
-                    <Text
-                      style={[
-                        styles.sectionTitle,
-                        { color: theme.text, marginTop: 8 },
-                      ]}
-                    >
-                      {Math.floor(secondsLeft / 3600)}h{" "}
-                      {Math.floor((secondsLeft % 3600) / 60)}m{" "}
-                      {secondsLeft % 60}s
-                    </Text>
-                    <Text
-                      style={[
-                        styles.subText,
-                        { color: theme.subText, marginTop: 6 },
-                      ]}
-                    >
-                      Your wishlist entry is active. You can add items to your
-                      wishlist during this period
-                    </Text>
+              <Text style={[styles.footerText, { color: theme.subText }]}>
+                Thank you for your support!
+              </Text>
 
-                    <Text
-                      style={{
-                        color: theme.subText,
-                        fontSize: 13,
-                        marginTop: spacing.sm,
-                        textAlign: "center",
-                      }}
-                    >
-                      It is recommended to take a photo of your purchase. Our
-                      team may ask for proof of purchase, just in case
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={[styles.footerText, { color: theme.subText }]}>
-                    {supportMessage || supportStatusMessage}
-                  </Text>
-                )}
-              </View>
-              <View style={styles.subBlock}>
-                <TouchableOpacity
-                  style={[
-                    styles.actionButton,
-                    { backgroundColor: colors.peach },
-                    (!canJoinWishlist ||
-                      processingTicket ||
-                      wishlistProgramDisabled) &&
-                      styles.disabledActionButton,
-                  ]}
-                  onPress={wishlistProgramDisabled ? undefined : joinWishlist}
-                  disabled={
-                    !canJoinWishlist ||
-                    processingTicket ||
-                    wishlistProgramDisabled
-                  }
-                >
-                  <Text style={styles.actionButtonText}>
-                    Join Wishlist Program
-                  </Text>
-                </TouchableOpacity>
-                {wishlistProgramDisabled ? (
-                  <Text style={[styles.footerText, { color: theme.subText }]}>
-                    Wishlist access is temporarily paused while we revamp the
-                    experience.
-                  </Text>
-                ) : null}
-                {!wishlistProgramDisabled && !canJoinWishlist ? (
-                  <Text style={[styles.footerText, { color: theme.subText }]}>
-                    Donate $10+ or buy a ticket to unlock Wishlist access
-                  </Text>
-                ) : null}
-              </View>
               <Text style={[styles.footerText, { color: theme.subText }]}>
                 Every dollar helps Innoxation and Auri build a better platform
                 for the community
@@ -2153,89 +1628,6 @@ This email was sent from the Auri app.
             </View>
           </Section>
         );
-
-      case "wishlistProgram": {
-        const helperText =
-          supportTier === "none"
-            ? "Donate $10+ or buy a ticket to unlock wishlist submissions"
-            : unlockedSlots === 1
-            ? "You can submit 1 item"
-            : "You can submit up to 3 items";
-        const wishlistSubmissionPaused = wishlistProgramDisabled;
-        const submitDisabled =
-          wishlistSubmissionPaused ||
-          unlockedSlots === 0 ||
-          supportDetails.wishlistSubmitted;
-        return (
-          <Section title="Wishlist Program">
-            <View style={styles.subSectionContent}>
-              <Text style={[styles.subText, { color: theme.subText }]}>
-                {helperText}
-              </Text>
-              <View
-                style={[
-                  styles.disabledBanner,
-                  {
-                    borderColor: "rgba(255,255,255,0.2)",
-                    backgroundColor: "rgba(255,255,255,0.05)",
-                  },
-                ]}
-              >
-                <Text style={[styles.subText, { color: theme.subText }]}>
-                  {unlockedSlots === 0
-                    ? "Wishlist entries unlock with $10+ donations or ticket purchases."
-                    : unlockedSlots === 1
-                    ? "Ticket tier unlocked: submit your top dream item."
-                    : "Full tier unlocked: submit three dream items."}
-                </Text>
-              </View>
-              <View style={styles.subBlock}>
-                {["item1", "item2", "item3"].map((key, index) => {
-                  const isEditable = index < unlockedSlots;
-                  return (
-                    <WishlistItemInput
-                      key={key}
-                      itemKey={key}
-                      index={index}
-                      isEditable={isEditable}
-                      value={wishlistItems[key]}
-                    />
-                  );
-                })}
-              </View>
-              {supportDetails.wishlistSubmitted ? (
-                <Text style={[styles.footerText, { color: theme.subText }]}>
-                  Wishlist submitted. We'll contact you via your email.
-                </Text>
-              ) : null}
-            </View>
-            <View style={styles.subBlock}>
-              <TouchableOpacity
-                style={[
-                  styles.actionButton,
-                  { backgroundColor: colors.peach },
-                  submitDisabled && styles.disabledActionButton,
-                ]}
-                onPress={submitWishlist}
-                disabled={submitDisabled}
-              >
-                <Text style={styles.actionButtonText}>Submit Wishlist</Text>
-              </TouchableOpacity>
-              {wishlistSubmissionPaused ? (
-                <Text
-                  style={[
-                    styles.footerText,
-                    { color: theme.subText, textAlign: "center" },
-                  ]}
-                >
-                  Wishlist submissions are temporarily disabled while we tidy
-                  things up.
-                </Text>
-              ) : null}
-            </View>
-          </Section>
-        );
-      }
 
       case "account":
         return (
@@ -2547,6 +1939,76 @@ This email was sent from the Auri app.
           </Section>
         );
 
+      case "auriPremium":
+        return (
+          <Section title="Auri Premium">
+            <View style={styles.subSectionContent}>
+              <View style={[styles.premiumCard, { backgroundColor: 'rgba(255,140,101,0.1)', borderColor: colors.peach }]}>
+                <View style={[styles.premiumIcon, { backgroundColor: colors.peach }]}>
+                  <Feather name="zap" size={32} color="white" />
+                </View>
+                <Text style={[styles.premiumTitle, { color: theme.text }]}>
+                  Unlock Exclusive Layouts
+                </Text>
+                <Text style={[styles.premiumDescription, { color: theme.subText }]}>
+                  Auri Premium gives you access to 5 unique app layouts:
+                </Text>
+                <View style={styles.premiumFeatures}>
+                  <View style={styles.premiumFeature}>
+                    <Feather name="check" size={16} color={colors.peach} />
+                    <Text style={[styles.premiumFeatureText, { color: theme.text }]}>Social Feed - Clean social networking</Text>
+                  </View>
+                  <View style={styles.premiumFeature}>
+                    <Feather name="check" size={16} color={colors.peach} />
+                    <Text style={[styles.premiumFeatureText, { color: theme.text }]}>Immersive - Content-first experience</Text>
+                  </View>
+                  <View style={styles.premiumFeature}>
+                    <Feather name="check" size={16} color={colors.peach} />
+                    <Text style={[styles.premiumFeatureText, { color: theme.text }]}>Compact - Information dense UI</Text>
+                  </View>
+                  <View style={styles.premiumFeature}>
+                    <Feather name="check" size={16} color={colors.peach} />
+                    <Text style={[styles.premiumFeatureText, { color: theme.text }]}>Auri Pulse - Social activity focus</Text>
+                  </View>
+                  <View style={styles.premiumFeature}>
+                    <Feather name="check" size={16} color={colors.peach} />
+                    <Text style={[styles.premiumFeatureText, { color: theme.text }]}>Canvas - Fully customizable layout</Text>
+                  </View>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                activeOpacity={0.9}
+                style={[styles.getPremiumButton, { backgroundColor: colors.peach, opacity: 0.75 }]}
+                /*onPress={() => {
+                  // Open Premium layout selector with all 5 layouts
+                  Alert.alert(
+                    "Auri Premium",
+                    "Choose a layout to apply:",
+                    [
+                      { text: "Default", onPress: () => switchToLayout('default') },
+                      { text: "Social Feed", onPress: () => switchToLayout('social') },
+                      { text: "Immersive", onPress: () => switchToLayout('immersive') },
+                      { text: "Compact", onPress: () => switchToLayout('compact') },
+                      { text: "Auri Pulse", onPress: () => switchToLayout('pulse') },
+                      { text: "Canvas", onPress: () => switchToLayout('canvas') },
+                      { text: "Cancel", style: 'cancel' },
+                    ]
+                  );
+                }}*/
+              >
+                <Feather name="zap" size={20} color="white" />
+                <Text style={styles.getPremiumButtonText}>Get Premium</Text>
+              </TouchableOpacity>
+
+              <Text style={[styles.premiumNote, { color: theme.subText }]}>
+                Test all layouts now and customize your Auri experience.
+                Premium layouts are available for testing in this version.
+              </Text>
+            </View>
+          </Section>
+        );
+
       default:
         return null;
     }
@@ -2561,14 +2023,21 @@ This email was sent from the Auri app.
         keyboardShouldPersistTaps="always"
       >
         {/* Header */}
-        <View style={styles.header}>
-          <Pressable onPress={handleHeaderBack}>
-            <Feather name="chevron-left" size={24} color={theme.text} />
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={handleHeaderBack}
+            hitSlop={8}
+            style={[
+              styles.backButton,
+              { borderColor: theme.border, backgroundColor: theme.card },
+            ]}
+          >
+            <Feather name="arrow-left" size={18} color={theme.text} />
           </Pressable>
-          <Text style={[styles.title, { color: theme.text }]}>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>
             {headerTitle}
           </Text>
-          <View style={{ width: 24 }} />
+          <View style={styles.headerSpacer} />
         </View>
 
         {!selectedSetting ? (
@@ -2579,6 +2048,9 @@ This email was sent from the Auri app.
             {/* Preferences */}
             <PreferenceSwitches />
 
+            {/* Participation */}
+            <ParticipationSwitches />
+
             <Section title="Support Auri">
               <Row
                 label="Support Auri"
@@ -2586,12 +2058,7 @@ This email was sent from the Auri app.
                 icon="heart"
                 onPress={() => setSelectedSetting("supportAuri")}
               />
-              <Row
-                label="Wishlist Program"
-                subtext="3 dream items"
-                icon="gift"
-                onPress={() => setSelectedSetting("wishlistProgram")}
-              />
+
               <Row
                 label="Referral Rewards"
                 subtext="Invite friends and earn Auri rewards"
@@ -2618,6 +2085,15 @@ This email was sent from the Auri app.
 
             {/* Account */}
             <Section title="Account">
+              {/* Auri Premium */}
+              <Row
+                label="Auri Premium"
+                subtext="Unlock exclusive layouts & customization"
+                icon="zap"
+                onPress={() => setSelectedSetting("auriPremium")}
+                isPremium={true}
+              />
+
               <Row
                 label="Change Password"
                 subtext="Update your credentials"
@@ -2737,22 +2213,20 @@ This email was sent from the Auri app.
         <Button
           title="Switch Accounts"
           variant="ghost"
-          //onPress={() => navigation.navigate("SwitchAccounts")}
-          style={{ opacity: 0.75 }}
+          onPress={() => navigation.navigate("SwitchAccounts")}
         />
 
         {/* Logout */}
         <Button
           title="Logout"
           variant="ghost"
-          //onPress={() => {
-          //  dispatch(logout());
-          //  navigation.reset({
-          //    index: 0,
-          //    routes: [{ name: "Auth" }],
-          //  });
-          //}}
-          style={{ opacity: 0.75 }}
+          onPress={() => {
+            dispatch(logout());
+            navigation.reset({
+              index: 0,
+              routes: [{ name: "Auth" }],
+            });
+          }}
         />
       </ScrollView>
       {showCardsPopup && (

@@ -5,12 +5,10 @@ import { RootStack } from './RootStack';
 import { useAppTheme } from '../theme';
 import { colors } from '../theme/tokens';
 
-export const AppNavigator = () => {
+export const AppNavigator = ({ onReady }) => {
   const theme = useAppTheme();
   const baseTheme = theme.statusBar === 'light' ? DarkTheme : DefaultTheme;
-  const navigationRef = useRef(null);
-  // ADD: queue deep link until navigation is ready
-  const [initialDeepLink, setInitialDeepLink] = useState(null);
+  const navRef = useRef(null);
 
   const navigationTheme = {
     ...baseTheme,
@@ -25,9 +23,9 @@ export const AppNavigator = () => {
     },
   };
 
-  // ADD: handle deep link navigation
-  const handleDeepLink = React.useCallback((url) => {
-    if (!url || !navigationRef.current) return;
+  // Handle deep link navigation
+  const handleDeepLink = React.useCallback((url, navigationRef) => {
+    if (!url || !navigationRef) return;
 
     const { path, queryParams } = Linking.parse(url);
 
@@ -35,7 +33,7 @@ export const AppNavigator = () => {
     if (path?.startsWith('reel/')) {
       const reelId = path.replace('reel/', '');
       if (reelId) {
-        navigationRef.current.navigate('ReelsStack', {
+        navigationRef.navigate('ReelsStack', {
           screen: 'ReelsHome',
           params: { reelId },
         });
@@ -47,9 +45,26 @@ export const AppNavigator = () => {
     if (path?.startsWith('post/')) {
       const postId = path.replace('post/', '');
       if (postId) {
-        navigationRef.current.navigate('HomeStack', {
+        navigationRef.navigate('HomeStack', {
           screen: 'Comments',
           params: { postId },
+        });
+      }
+      return;
+    }
+
+    // Handle share deep links
+    if (path?.startsWith('share/')) {
+      const shareData = queryParams;
+      if (shareData?.uri || shareData?.url) {
+        navigationRef.navigate('CreateModal', {
+          sharedMedia: [{
+            uri: shareData.uri || shareData.url,
+            type: shareData.mimeType?.startsWith('video') ? 'video' : 'image',
+            mimeType: shareData.mimeType,
+            name: shareData.name,
+          }],
+          source: 'share',
         });
       }
       return;
@@ -59,7 +74,7 @@ export const AppNavigator = () => {
     if (path === 'post/:id') {
       const { id } = queryParams;
       if (id) {
-        navigationRef.current.navigate('HomeStack', {
+        navigationRef.navigate('HomeStack', {
           screen: 'Comments',
           params: { postId: id },
         });
@@ -67,13 +82,13 @@ export const AppNavigator = () => {
     }
   }, []);
 
-  // ADD: handle cold start deep link
+  // Handle cold start deep link
   useEffect(() => {
     const getInitialURL = async () => {
       try {
         const url = await Linking.getInitialURL();
-        if (url != null) {
-          setInitialDeepLink(url);
+        if (url != null && navRef.current) {
+          handleDeepLink(url, navRef.current);
         }
       } catch (error) {
         console.warn('Unable to get initial URL', error);
@@ -81,20 +96,14 @@ export const AppNavigator = () => {
     };
 
     getInitialURL();
-  }, []);
+  }, [handleDeepLink]);
 
-  // ADD: process queued deep link once navigation is ready
-  useEffect(() => {
-    if (initialDeepLink && navigationRef.current) {
-      handleDeepLink(initialDeepLink);
-      setInitialDeepLink(null);
-    }
-  }, [initialDeepLink, handleDeepLink]);
-
-  // ADD: handle runtime deep links (app already running)
+  // Handle runtime deep links
   useEffect(() => {
     const subscription = Linking.addEventListener('url', (event) => {
-      handleDeepLink(event.url);
+      if (navRef.current) {
+        handleDeepLink(event.url, navRef.current);
+      }
     });
 
     return () => {
@@ -102,8 +111,19 @@ export const AppNavigator = () => {
     };
   }, [handleDeepLink]);
 
+  // Notify parent when navigation is ready
+  const onNavigationReady = () => {
+    if (onReady && navRef.current) {
+      onReady(navRef.current);
+    }
+  };
+
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+    <NavigationContainer 
+      ref={navRef}
+      theme={navigationTheme}
+      onReady={onNavigationReady}
+    >
       <RootStack />
     </NavigationContainer>
   );

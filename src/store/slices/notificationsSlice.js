@@ -44,6 +44,11 @@ const notificationsSlice = createSlice({
       const notification = action.payload;
       if (!notification?.id) return;
 
+      // Check if notification already exists to prevent duplicates
+      if (state.byId[notification.id]) {
+        return; // Skip if already present
+      }
+
       state.byId[notification.id] = notification;
       state.allIds = [
         notification.id,

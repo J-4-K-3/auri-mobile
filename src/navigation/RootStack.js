@@ -25,3 +25,4 @@ export const RootStack = () => (
     </Stack.Group>
   </Stack.Navigator>
 );
+

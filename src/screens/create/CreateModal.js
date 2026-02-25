@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
 import {
   View,
   Text,
@@ -252,45 +252,93 @@ const prepareUploadSource = async (file) => {
 
   console.log("Trying InputFile.fromFile");
   if (InputFile && typeof InputFile.fromFile === "function") {
-    const normalized = file.uri.startsWith("file://")
-      ? file.uri.replace("file://", "")
-      : file.uri;
+    try {
+      // Try different path formats for better compatibility
+      const pathsToTry = [
+        file.uri, // Full URI
+        file.uri.replace("file://", ""), // Remove file:// prefix
+        file.uri.replace("file://", "/"), // Ensure leading slash
+      ];
 
-    return InputFile.fromFile(normalized, file.name);
+      for (const path of pathsToTry) {
+        try {
+          const inputFile = InputFile.fromFile(path, file.name);
+          console.log("InputFile.fromFile success with path:", path);
+          return inputFile;
+        } catch (pathError) {
+          console.log(`InputFile.fromFile failed with path ${path}:`, pathError.message);
+        }
+      }
+    } catch (error) {
+      console.log("All InputFile.fromFile attempts failed:", error.message);
+    }
   }
 
-  console.log("Trying base64");
-  const base64 = await FileSystem.readAsStringAsync(file.uri, {
-    encoding: FileSystem.EncodingType.Base64,
-  });
-  console.log("Base64 read success, length:", base64.length);
-
-  const buffer = Buffer.from(base64, "base64");
-
-  if (InputFile && typeof InputFile.fromBuffer === "function") {
-    console.log("Using InputFile.fromBuffer");
-    return InputFile.fromBuffer(buffer, file.name);
+  // Try InputFile.fromBlob for React Native compatibility
+  if (InputFile && typeof InputFile.fromBlob === "function") {
+    try {
+      console.log("Trying InputFile.fromBlob");
+      const response = await fetch(file.uri);
+      const blob = await response.blob();
+      const inputFile = InputFile.fromBlob(blob, file.name);
+      console.log("InputFile.fromBlob success");
+      return inputFile;
+    } catch (blobError) {
+      console.log("InputFile.fromBlob failed:", blobError.message);
+    }
   }
 
-  ensureFilePolyfill();
-  const bytes = Uint8Array.from(buffer);
+  // For large files (especially videos), avoid base64 conversion to prevent OOM
+  if (file.size > 5 * 1024 * 1024) { // 5MB threshold
+    console.log("File too large for base64 conversion, size:", file.size, "bytes");
+    // Return null to let the caller use the file object directly
+    return null;
+  }
 
+  console.log("Trying base64 for small file");
   try {
-    console.log("Creating new File from buffer");
-    return new File([bytes], file.name, {
-      type: file.type || "application/octet-stream",
+    const base64 = await FileSystem.readAsStringAsync(file.uri, {
+      encoding: FileSystem.EncodingType.Base64,
     });
-  } catch (error) {
-    console.log("New File failed", error);
-    // Silenced fallback error for blob creation from ArrayBuffer
+    console.log("Base64 read success, length:", base64.length);
+
+    if (InputFile && typeof InputFile.fromBase64 === "function") {
+      console.log("Using InputFile.fromBase64");
+      return InputFile.fromBase64(base64, file.name, file.type);
+    }
+
+    const buffer = Buffer.from(base64, "base64");
+
+    if (InputFile && typeof InputFile.fromBuffer === "function") {
+      console.log("Using InputFile.fromBuffer");
+      return InputFile.fromBuffer(buffer, file.name);
+    }
+
+    ensureFilePolyfill();
+    const bytes = Uint8Array.from(buffer);
+
+    try {
+      console.log("Creating new File from buffer");
+      return new File([bytes], file.name, {
+        type: file.type || "application/octet-stream",
+      });
+    } catch (error) {
+      console.log("New File failed", error);
+      return null;
+    }
+  } catch (base64Error) {
+    console.log("Base64 conversion failed:", base64Error.message);
     return null;
   }
 };
 
-export const CreateModal = ({ navigation }) => {
+export const CreateModal = ({ navigation, route }) => {
   const theme = useAppTheme();
   const dispatch = useDispatch();
   const currentUserId = useSelector((state) => state.auth.userId);
+
+  // Check for shared content from share intent
+  const sharedMedia = route?.params?.sharedMedia;
 
   // Allow backend-configured attribute name for storing file references without hardcoding schema assumptions.
   const storageFileAttributeKey =
@@ -313,6 +361,29 @@ export const CreateModal = ({ navigation }) => {
   const [publishing, setPublishing] = useState(false);
 
   const lastPublishRef = useRef(null);
+
+  // Process shared media when component mounts
+  useEffect(() => {
+    if (sharedMedia && Array.isArray(sharedMedia) && sharedMedia.length > 0) {
+      const processedMedia = sharedMedia.map((item, index) => ({
+        ...item,
+        assetId: item.assetId || `shared-${Date.now()}-${index}`,
+        uri: item.uri || item.url,
+      }));
+      
+      setMedia(processedMedia);
+      
+      // Auto-select appropriate tab based on media type
+      const hasVideo = processedMedia.some(item => 
+        (item.mimeType || item.type || "").toLowerCase().includes("video")
+      );
+      
+      if (hasVideo) {
+        setTab("reel");
+        setEligibleReels(true);
+      }
+    }
+  }, [sharedMedia]);
 
   const markPreviewLoading = useCallback((uri, value) => {
     if (!uri) {
@@ -549,11 +620,52 @@ export const CreateModal = ({ navigation }) => {
         const uploadSource =
           (await prepareUploadSource(fileObject)) || fileObject;
 
-        console.log("Uploading file:", fileName);
+        console.log("Uploading file:", fileName, "uploadSource type:", typeof uploadSource);
+
+        // If prepareUploadSource returned null or a plain object, try to create a proper InputFile
+        let finalUploadSource = uploadSource;
+        if (!uploadSource || typeof uploadSource === 'object' && !uploadSource.constructor.name.includes('InputFile')) {
+          console.log("Upload source is not an InputFile, trying to create blob");
+          try {
+            // Use the correct URI (might have been updated by prepareUploadSource)
+            const uriToFetch = uploadSource?.uri || fileUri;
+            console.log("Fetching from URI:", uriToFetch);
+            const response = await fetch(uriToFetch);
+            const blob = await response.blob();
+
+            if (InputFile && typeof InputFile.fromBlob === 'function') {
+              finalUploadSource = InputFile.fromBlob(blob, fileName);
+              console.log("Created InputFile from blob");
+            } else {
+              // For React Native, try to create InputFile from buffer instead of File object
+              console.log("InputFile.fromBlob not available, trying buffer approach");
+              const arrayBuffer = await blob.arrayBuffer();
+              if (InputFile && typeof InputFile.fromBuffer === 'function') {
+                finalUploadSource = InputFile.fromBuffer(arrayBuffer, fileName);
+                console.log("Created InputFile from buffer");
+              } else {
+                // Last resort: create a simple object that Appwrite might understand
+                finalUploadSource = {
+                  name: fileName,
+                  type: fileType,
+                  size: blob.size,
+                  data: blob,
+                  uri: uriToFetch
+                };
+                console.log("Created fallback object with blob");
+              }
+            }
+          } catch (blobError) {
+            console.log("Blob creation failed:", blobError.message);
+            // Final fallback: use the original file object
+            finalUploadSource = uploadSource;
+          }
+        }
+
         const uploadedFile = await storage.createFile(
           APPWRITE_BUCKET_ID,
           IDs.unique(),
-          uploadSource,
+          finalUploadSource,
           storagePermissions
         );
         console.log("Uploaded file:", uploadedFile.$id);
@@ -826,7 +938,15 @@ export const CreateModal = ({ navigation }) => {
             Create
           </Text>
 
-          <View style={{ width: 36 }} />
+          <Pressable
+            hitSlop={8}
+            style={[
+              styles.backButton,
+              { borderColor: theme.border, backgroundColor: theme.card, opacity: 0.75 },
+            ]}
+          >
+            <Feather name="camera" size={18} color={theme.text} />
+          </Pressable>
         </View>
 
         <SegmentedControl
@@ -864,9 +984,8 @@ export const CreateModal = ({ navigation }) => {
         <Button
           title="Add media"
           variant="ghost"
-          //onPress={pickMedia}
+          onPress={pickMedia}
           loading={pickingMedia}
-          style={{ opacity: 0.75 }}
         />
 
         {media.length ? (
@@ -1003,10 +1122,9 @@ export const CreateModal = ({ navigation }) => {
 
         <Button
           title={publishing ? "Publishing..." : "Publish"}
-          //onPress={handlePublish}
+          onPress={handlePublish}
           disabled={!canPublish || publishing}
           loading={publishing}
-          style={{ opacity: 0.75 }}
         />
       </ScrollView>
     </SafeAreaView>

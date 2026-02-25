@@ -97,6 +97,126 @@ export const markNotificationsReadBulk = async (notificationIds = []) => {
   return mapped.filter(Boolean);
 };
 
+// Shop-related notification helpers
+export const createShopNotification = async ({
+  toUserId,
+  type,
+  actorId,
+  postId,
+  message,
+  metadata = {},
+}) => {
+  return createNotification({
+    toUserId,
+    type,
+    actorId,
+    postId,
+    message,
+    metadata,
+  });
+};
+
+// Create purchase notification
+export const notifyPurchase = async (buyerId, sellerId, productName) => {
+  return createShopNotification({
+    toUserId: sellerId,
+    type: "purchase",
+    actorId: buyerId,
+    message: `New purchase: ${productName}`,
+  });
+};
+
+// Create product listing notification
+export const notifyProductListed = async (userId, productName) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "product_listed",
+    actorId: userId,
+    message: `Your product "${productName}" is now live`,
+  });
+};
+
+// Create sale notification
+export const notifySaleAlert = async (userId, productName, discount) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "sale",
+    actorId: userId,
+    message: `${productName} is now on sale - ${discount}% off`,
+  });
+};
+
+// Create order delivery notification
+export const notifyDelivery = async (userId, orderId) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "delivery",
+    actorId: userId,
+    message: `Your order ${orderId} has been delivered`,
+  });
+};
+
+// Create order confirmed/paid notification (buyer receives when payment is confirmed)
+export const notifyOrderConfirmed = async (userId, orderNumber, productName) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "order_confirmed",
+    actorId: userId,
+    message: `✅ Payment confirmed! Your order ${orderNumber} for "${productName}" is being processed.`,
+  });
+};
+
+// Create order shipped/moving notification (buyer receives when order is shipped)
+export const notifyOrderShipped = async (userId, orderNumber, productName, trackingNumber) => {
+  const trackingMsg = trackingNumber ? ` (Tracking: ${trackingNumber})` : '';
+  return createShopNotification({
+    toUserId: userId,
+    type: "order_shipped",
+    actorId: userId,
+    message: `📦 Your order ${orderNumber} for "${productName}" is on its way!${trackingMsg}`,
+  });
+};
+
+// Create order processing notification (buyer receives when order is being processed)
+export const notifyOrderProcessing = async (userId, orderNumber, productName) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "order_processing",
+    actorId: userId,
+    message: `⏳ Your order ${orderNumber} for "${productName}" is being prepared.`,
+  });
+};
+
+// Create order cancelled notification
+export const notifyOrderCancelled = async (userId, orderNumber, productName) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "order_cancelled",
+    actorId: userId,
+    message: `❌ Your order ${orderNumber} for "${productName}" has been cancelled.`,
+  });
+};
+
+// Create order returned notification
+export const notifyOrderReturned = async (userId, orderNumber, productName) => {
+  return createShopNotification({
+    toUserId: userId,
+    type: "order_returned",
+    actorId: userId,
+    message: `↩️ Your order ${orderNumber} for "${productName}" has been returned.`,
+  });
+};
+
+// Create wishlist notification
+export const notifyWishlist = async (productOwnerId, buyerId, productName) => {
+  return createShopNotification({
+    toUserId: productOwnerId,
+    type: "wishlist",
+    actorId: buyerId,
+    message: `${productName} was added to a wishlist`,
+  });
+};
+
 export const sendPushNotification = async (
   toUserId,
   title,
@@ -113,30 +233,70 @@ export const sendPushNotification = async (
     );
     const pushToken = userDoc?.pushToken;
 
-    if (
-      !pushToken ||
-      typeof pushToken !== "string" ||
-      !pushToken.startsWith("ExpoPushToken") &&
-        !pushToken.startsWith("ExponentPushToken")
-    ) {
+    if (!pushToken || typeof pushToken !== "string") {
       return;
     }
 
-    await fetch("https://exp.host/--/api/v2/push/send", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        to: pushToken,
-        title,
-        body,
-        sound: "default",
-        priority: "high",
-        data,
-      }),
-    });
+    // TODO: Migrate to Firebase Cloud Messaging (FCM)
+    // Firebase tokens start with a different format than ExponentPushToken
+    // When migrating:
+    // 1. Update useRegisterPushNotifications.js to get FCM token instead of Expo token
+    // 2. Use Firebase Admin SDK or HTTP API to send push notifications
+    // 3. Update user schema to store fcmToken instead of pushToken
+    // 4. Keep Expo token support for older app versions during transition
+
+    // Support both Expo and Firebase tokens
+    const isExpoToken =
+      pushToken.startsWith("ExpoPushToken") ||
+      pushToken.startsWith("ExponentPushToken");
+    const isFCMToken =
+      pushToken.startsWith("fcm:") ||
+      pushToken.match(/^[a-zA-Z0-9_-]{100,}/); // FCM token pattern
+
+    if (isExpoToken) {
+      // Send via Expo push service
+      await fetch("https://exp.host/--/api/v2/push/send", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          to: pushToken,
+          title,
+          body,
+          sound: "default",
+          priority: "high",
+          data,
+        }),
+      });
+    } else if (isFCMToken) {
+      // send using FCM HTTP API (legacy server key). this will only work if
+      // you provide `FIREBASE_SERVER_KEY` as an env var on your backend or
+      // cloud function; don't ship your real key in the client.
+      const serverKey = process.env.FIREBASE_SERVER_KEY || global?.FIREBASE_SERVER_KEY;
+      if (serverKey) {
+        try {
+          await fetch('https://fcm.googleapis.com/fcm/send', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `key=${serverKey}`,
+            },
+            body: JSON.stringify({
+              to: pushToken,
+              notification: { title, body },
+              data,
+              priority: 'high',
+            }),
+          });
+        } catch (err) {
+          console.warn('FCM push failed', err);
+        }
+      } else {
+        console.warn('FCM token detected but no server key configured');
+      }
+    }
   } catch (error) {
     // Push notification failed silently
   }

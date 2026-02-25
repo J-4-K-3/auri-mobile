@@ -50,6 +50,16 @@ const INTRO_PRODUCTS = [
     image: require("../../assets/photos/shop_image_3.jpg"),
     category: "Accessories",
   },
+  {
+    id: "4",
+    image: require("../../assets/photos/digital_item_1.jpg"),
+    category: "Voucher",
+  },
+  {
+    id: "5",
+    image: require("../../assets/photos/digital_item_2.jpg"),
+    category: "Sales",
+  },
 ];
 
 export const ShopIntroFlow = () => {
@@ -124,7 +134,7 @@ export const ShopIntroFlow = () => {
   }, [navigation, opacity, auth.userId, address]);
 
   const nextSlide = useCallback(() => {
-    if (currentSlide < 2) {
+    if (currentSlide < 3) {
       // Slide 2 and 3 have card slide-in animation from right
       cardOpacity.value = 0;
       cardTranslateY.value = 50;
@@ -202,7 +212,7 @@ export const ShopIntroFlow = () => {
       <BlurView intensity={20} tint="dark" style={styles.glassCard}>
         <View style={styles.cardContent}>
           <Feather name="shopping-bag" size={48} color={colors.peach} />
-          <Text style={[styles.cardTitle, { color: theme.text }]}>
+          <Text style={[styles.cardTitle, { color: 'white' }]}>
             Welcome to Auri Shop
           </Text>
           <Text style={[styles.cardSubtitle, { color: colors.slate100 }]}>
@@ -228,7 +238,7 @@ export const ShopIntroFlow = () => {
       <BlurView intensity={20} tint="dark" style={styles.glassCard}>
         <View style={styles.cardContent}>
           <Feather name="map-pin" size={48} color={colors.peach} />
-          <Text style={[styles.cardTitle, { color: theme.text }]}>
+          <Text style={[styles.cardTitle, { color: 'white' }]}>
             Delivery Address
           </Text>
           <Text style={[styles.cardSubtitle, { color: colors.slate100 }]}>
@@ -259,7 +269,7 @@ export const ShopIntroFlow = () => {
               style={[styles.secondaryButton, { borderColor: theme.border }]}
               onPress={skipIntro}
             >
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+              <Text style={[styles.secondaryButtonText, { color: 'white' }]}>
                 Skip
               </Text>
             </Pressable>
@@ -283,7 +293,77 @@ export const ShopIntroFlow = () => {
       <BlurView intensity={20} tint="dark" style={styles.glassCard}>
         <View style={styles.cardContent}>
           <Feather name="info" size={48} color={colors.peach} />
-          <Text style={[styles.cardTitle, { color: theme.text }]}>
+          <Text style={[styles.cardTitle, { color: 'white' }]}>
+            What Auri Shop has
+          </Text>
+          <Text style={[styles.cardSubtitle, { color: colors.slate100 }]}>
+            Two ways to get what you like:
+          </Text>
+
+          <View style={styles.featureList}>
+            <View style={styles.featureItem}>
+              <Feather name="shopping-bag" size={20} color={colors.peach} />
+              <View style={styles.featureText}>
+                <Text style={[styles.featureTitle, { color: 'white' }]}>
+                  Shop
+                </Text>
+                <Text
+                  style={[
+                    styles.featureDescription,
+                    { color: colors.slate100 },
+                  ]}
+                >
+                  Buy items that you love shipped to your doorstep
+                </Text>
+              </View>
+            </View>
+            <View style={styles.featureItem}>
+              <Feather name="globe" size={20} color={colors.peach} />
+              <View style={styles.featureText}>
+                <Text style={[styles.featureTitle, { color: 'white' }]}>
+                  Digital
+                </Text>
+                <Text
+                  style={[
+                    styles.featureDescription,
+                    { color: colors.slate100 },
+                  ]}
+                >
+                  Buy items you love using online
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={styles.buttonRow}>
+            <Pressable
+              style={[styles.secondaryButton, { borderColor: theme.border }]}
+              onPress={prevSlide}
+            >
+              <Feather name="arrow-left" size={16} color='white' />
+              <Text style={[styles.secondaryButtonText, { color: 'white' }]}>
+                Previous
+              </Text>
+            </Pressable>
+
+            <Pressable
+              style={[styles.primaryButton, { backgroundColor: colors.peach }]}
+              onPress={nextSlide}
+            >
+              <Text style={styles.primaryButtonText}>Next</Text>
+            </Pressable>
+          </View>
+        </View>
+      </BlurView>
+    </Animated.View>
+  );
+
+  const renderSlide4 = () => (
+    <Animated.View style={[styles.card, cardAnimatedStyle]}>
+      <BlurView intensity={20} tint="dark" style={styles.glassCard}>
+        <View style={styles.cardContent}>
+          <Feather name="info" size={48} color={colors.peach} />
+          <Text style={[styles.cardTitle, { color: 'white' }]}>
             How Auri Shop Works
           </Text>
           <Text style={[styles.cardSubtitle, { color: colors.slate100 }]}>
@@ -294,7 +374,7 @@ export const ShopIntroFlow = () => {
             <View style={styles.featureItem}>
               <Feather name="home" size={20} color={colors.peach} />
               <View style={styles.featureText}>
-                <Text style={[styles.featureTitle, { color: theme.text }]}>
+                <Text style={[styles.featureTitle, { color: 'white' }]}>
                   Local
                 </Text>
                 <Text
@@ -310,7 +390,7 @@ export const ShopIntroFlow = () => {
             <View style={styles.featureItem}>
               <Feather name="globe" size={20} color={colors.peach} />
               <View style={styles.featureText}>
-                <Text style={[styles.featureTitle, { color: theme.text }]}>
+                <Text style={[styles.featureTitle, { color: 'white' }]}>
                   Global
                 </Text>
                 <Text
@@ -330,8 +410,8 @@ export const ShopIntroFlow = () => {
               style={[styles.secondaryButton, { borderColor: theme.border }]}
               onPress={prevSlide}
             >
-              <Feather name="arrow-left" size={16} color={theme.text} />
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+              <Feather name="arrow-left" size={16} color='white' />
+              <Text style={[styles.secondaryButtonText, { color: 'white' }]}>
                 Previous
               </Text>
             </Pressable>
@@ -356,6 +436,8 @@ export const ShopIntroFlow = () => {
         return renderSlide2();
       case 2:
         return renderSlide3();
+      case 3:
+        return renderSlide4();
       default:
         return null;
     }

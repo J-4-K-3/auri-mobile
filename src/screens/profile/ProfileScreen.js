@@ -13,13 +13,18 @@ import {
   FlatList,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialIcons, AntDesign } from "@expo/vector-icons";
 import { useSelector, useDispatch } from "react-redux";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
+import { useFocusEffect } from "@react-navigation/native";
+import { setStatusBarStyle } from "expo-status-bar";
 import { Query } from "../../lib/Appwrite";
-import { createNotification, sendPushNotification } from "../../lib/notificationsApi";
+import {
+  createNotification,
+  sendPushNotification,
+} from "../../lib/notificationsApi";
 
 import { useAppTheme } from "../../theme";
 import { Avatar } from "../../components/Avatar";
@@ -42,11 +47,15 @@ import {
 import { setPostArchived, deletePostRemote } from "../../lib/postsApi";
 import { mapReelDocument } from "../../lib/reelsApi";
 import { selectSavedPosts } from "../../store";
+import { fetchBookmarksForUser } from "../../lib/postsApi";
+import { hydrateSavedPostsFromRemote } from "../../store/slices/savedPostsSlice";
 
 const { width } = Dimensions.get("window");
 const GRID_ITEM_MARGIN = 6;
 const GRID_COLUMNS = 3;
-const GRID_ITEM_SIZE = (width - spacing.xl * 2 - GRID_ITEM_MARGIN * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+const GRID_ITEM_SIZE =
+  (width - spacing.xl * 2 - GRID_ITEM_MARGIN * (GRID_COLUMNS - 1)) /
+  GRID_COLUMNS;
 
 const TABS = [
   { key: "media", label: "Media", icon: "grid" },
@@ -87,7 +96,7 @@ const ensureIds = (value) => {
     return [];
   }
   return Array.from(
-    new Set(value.filter((item) => typeof item === "string" && item.length))
+    new Set(value.filter((item) => typeof item === "string" && item.length)),
   );
 };
 
@@ -115,7 +124,7 @@ export const ProfileScreen = ({ navigation, route }) => {
         initialTab: tabKey,
       });
     },
-    [navigation, viewedUserId]
+    [navigation, viewedUserId],
   );
 
   const isOwnProfile = viewedUserId === authUserId;
@@ -181,7 +190,7 @@ export const ProfileScreen = ({ navigation, route }) => {
             Query.equal("userId", viewedUserId),
             Query.equal("archived", false),
             Query.orderDesc("$createdAt"),
-          ]
+          ],
         );
 
         if (cancelled) {
@@ -227,14 +236,16 @@ export const ProfileScreen = ({ navigation, route }) => {
             Query.equal("userId", viewedUserId),
             Query.equal("archived", false),
             Query.orderDesc("$createdAt"),
-          ]
+          ],
         );
 
         if (cancelled) {
           return;
         }
 
-        const mapped = response.documents.map((doc) => mapReelDocument({ ...doc, id: doc.$id }));
+        const mapped = response.documents.map((doc) =>
+          mapReelDocument({ ...doc, id: doc.$id }),
+        );
         setUserReels(mapped);
       } catch (error) {
         console.error("Unable to load profile reels", error);
@@ -252,6 +263,52 @@ export const ProfileScreen = ({ navigation, route }) => {
     };
   }, [viewedUserId]);
 
+  // NEW: Fetch bookmarks from Appwrite when saved tab is active
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadBookmarks = async () => {
+      if (!isOwnProfile || !authUserId) {
+        return;
+      }
+
+      // Only fetch when saved tab is active
+      if (activeTab !== "saved") {
+        return;
+      }
+
+      try {
+        console.log(
+          "[ProfileScreen] Fetching bookmarks from Appwrite for user:",
+          authUserId,
+        );
+        const bookmarks = await fetchBookmarksForUser({ userId: authUserId });
+
+        if (cancelled) {
+          return;
+        }
+
+        console.log("[ProfileScreen] Fetched bookmarks:", bookmarks.length);
+
+        // Hydrate Redux with bookmarks from Appwrite
+        dispatch(
+          hydrateSavedPostsFromRemote({
+            userId: authUserId,
+            bookmarks,
+          }),
+        );
+      } catch (error) {
+        console.error("Unable to load bookmarks", error);
+      }
+    };
+
+    loadBookmarks();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, isOwnProfile, authUserId, dispatch]);
+
   const profilePosts = useMemo(() => {
     return postsState.allIds
       .map((id) => postsState.byId[id])
@@ -259,7 +316,7 @@ export const ProfileScreen = ({ navigation, route }) => {
         (post) =>
           post &&
           post.userId === viewedUserId &&
-          (post.archived === undefined || post.archived === false)
+          (post.archived === undefined || post.archived === false),
       )
       .sort((a, b) => {
         const aDate = new Date(a.$createdAt || a.createdAt || 0).getTime();
@@ -274,7 +331,7 @@ export const ProfileScreen = ({ navigation, route }) => {
       followers: viewedUser?.followers?.length ?? 0,
       following: viewedUser?.following?.length ?? 0,
     }),
-    [profilePosts.length, viewedUser?.followers, viewedUser?.following]
+    [profilePosts.length, viewedUser?.followers, viewedUser?.following],
   );
 
   const isFollowing = useMemo(() => {
@@ -294,7 +351,7 @@ export const ProfileScreen = ({ navigation, route }) => {
         status: "",
         links: {},
       },
-    [viewedUser, viewedUserId]
+    [viewedUser, viewedUserId],
   );
 
   const donationLink = useMemo(() => {
@@ -316,8 +373,12 @@ export const ProfileScreen = ({ navigation, route }) => {
       setFollowPending(true);
       const result = await followUser(authUserId, viewedUserId);
 
-      const nextFollowing = ensureIds(result?.following ?? currentUser?.following);
-      const nextFollowers = ensureIds(result?.followers ?? viewedUser?.followers);
+      const nextFollowing = ensureIds(
+        result?.following ?? currentUser?.following,
+      );
+      const nextFollowers = ensureIds(
+        result?.followers ?? viewedUser?.followers,
+      );
 
       if (currentUser) {
         dispatch(
@@ -325,7 +386,7 @@ export const ProfileScreen = ({ navigation, route }) => {
             ...currentUser,
             id: currentUser.id ?? authUserId,
             following: nextFollowing,
-          })
+          }),
         );
       }
 
@@ -335,24 +396,24 @@ export const ProfileScreen = ({ navigation, route }) => {
             ...viewedUser,
             id: viewedUser.id ?? viewedUserId,
             followers: nextFollowers,
-          })
+          }),
         );
       } else {
         dispatch(
           upsertUser({
             id: viewedUserId,
             followers: nextFollowers,
-          })
+          }),
         );
       }
 
       await Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success
+        Haptics.NotificationFeedbackType.Success,
       ).catch(() => undefined);
     } catch (error) {
       Alert.alert(
         "Follow",
-        error?.message ?? "We couldn't update your follow preference."
+        error?.message ?? "We couldn't update your follow preference.",
       );
     } finally {
       setFollowPending(false);
@@ -374,17 +435,13 @@ export const ProfileScreen = ({ navigation, route }) => {
       return;
     }
 
-    Haptics.notificationAsync(
-      Haptics.NotificationFeedbackType.Success
-    ).catch(() => undefined);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+      () => undefined,
+    );
 
     Linking.openURL(donationLink)
       .then(async () => {
-        if (
-          authUserId &&
-          viewedUserId &&
-          authUserId !== viewedUserId
-        ) {
+        if (authUserId && viewedUserId && authUserId !== viewedUserId) {
           try {
             await createNotification({
               toUserId: viewedUserId,
@@ -400,7 +457,7 @@ export const ProfileScreen = ({ navigation, route }) => {
             viewedUserId,
             "New Donation",
             `${actorName} sent you a donation.`,
-            { type: "donate", actorId: authUserId }
+            { type: "donate", actorId: authUserId },
           ).catch(() => {
             // Push notification failed - continue
           });
@@ -412,10 +469,7 @@ export const ProfileScreen = ({ navigation, route }) => {
   }, [authUserId, currentUser?.name, donationLink, viewedUserId]);
 
   const handleMessagePress = useCallback(() => {
-    Alert.alert(
-      "Messaging",
-      "Direct messaging will be available soon."
-    );
+    Alert.alert("Messaging", "Direct messaging will be available soon.");
   }, []);
 
   const handleEditProfile = useCallback(() => {
@@ -430,6 +484,10 @@ export const ProfileScreen = ({ navigation, route }) => {
     navigation.navigate("Account");
   }, [navigation]);
 
+  const handleGamesPress = useCallback(() => {
+    navigation.navigate("Games");
+  }, [navigation]);
+
   const handlePostArchiveToggle = useCallback(
     (post) => {
       if (!isOwnProfile || !post?.id) {
@@ -442,15 +500,15 @@ export const ProfileScreen = ({ navigation, route }) => {
         archivePostReducer({
           postId: post.id,
           archived: nextArchived,
-        })
+        }),
       );
       dispatch(updatePost({ ...post, archived: nextArchived }));
 
-      Haptics.notificationAsync(
-        Haptics.NotificationFeedbackType.Success
-      ).catch(() => undefined);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => undefined,
+      );
     },
-    [dispatch, isOwnProfile]
+    [dispatch, isOwnProfile],
   );
 
   const handlePostDelete = useCallback(
@@ -459,24 +517,24 @@ export const ProfileScreen = ({ navigation, route }) => {
         return;
       }
 
-      Alert.alert('Delete post', 'This action cannot be undone.', [
+      Alert.alert("Delete post", "This action cannot be undone.", [
         {
-          text: 'Cancel',
-          style: 'cancel',
+          text: "Cancel",
+          style: "cancel",
         },
         {
-          text: 'Delete',
-          style: 'destructive',
+          text: "Delete",
+          style: "destructive",
           onPress: () => {
             dispatch(deletePostReducer({ postId: post.id }));
             Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success
+              Haptics.NotificationFeedbackType.Success,
             ).catch(() => undefined);
           },
         },
       ]);
     },
-    [dispatch, isOwnProfile]
+    [dispatch, isOwnProfile],
   );
 
   const handlePostLongPress = useCallback(
@@ -486,46 +544,53 @@ export const ProfileScreen = ({ navigation, route }) => {
       }
 
       const preview =
-        typeof post.text === 'string' && post.text.length
-          ? post.text.slice(0, 54).concat(post.text.length > 54 ? '…' : '')
-          : 'Choose what to do with this post.';
+        typeof post.text === "string" && post.text.length
+          ? post.text.slice(0, 54).concat(post.text.length > 54 ? "…" : "")
+          : "Choose what to do with this post.";
 
-      Alert.alert('Post options', preview, [
+      Alert.alert("Post options", preview, [
         {
-          text: post.archived ? 'Unarchive' : 'Archive',
+          text: post.archived ? "Unarchive" : "Archive",
           onPress: () => handlePostArchiveToggle(post),
         },
         {
-          text: 'Delete',
-          style: 'destructive',
+          text: "Delete",
+          style: "destructive",
           onPress: () => handlePostDelete(post),
         },
         {
-          text: 'Cancel',
-          style: 'cancel',
+          text: "Cancel",
+          style: "cancel",
         },
       ]);
     },
-    [handlePostArchiveToggle, handlePostDelete, isOwnProfile]
+    [handlePostArchiveToggle, handlePostDelete, isOwnProfile],
   );
-  const handleImagePress = useCallback((post) => {
-    if (post?.id) {
-      navigation.navigate("PostDetail", { postId: post.id });
-    }
-  }, [navigation]);
-
-
+  const handleImagePress = useCallback(
+    (post) => {
+      if (post?.id) {
+        navigation.navigate("PostDetail", { postId: post.id });
+      }
+    },
+    [navigation],
+  );
 
   const renderPlaceholder = useCallback(
     (icon, label) => (
       <View style={styles.placeholder}>
         <Feather name={icon} size={36} color={theme.subText} />
-        <Text style={[styles.placeholderText, { color: theme.subText }]}> 
+        <Text style={[styles.placeholderText, { color: theme.subText }]}>
           {label}
         </Text>
       </View>
     ),
-    [theme.subText]
+    [theme.subText],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle(theme.statusBar);
+    }, [theme.statusBar]),
   );
 
   const renderContent = useMemo(() => {
@@ -534,7 +599,12 @@ export const ProfileScreen = ({ navigation, route }) => {
         .map((id) => savedPostsState.byId[id])
         .filter((post) => post);
 
-      console.log('[ProfileScreen] renderContent: saved tab - allIds:', savedPostsState.allIds, 'posts:', savedPosts);
+      console.log(
+        "[ProfileScreen] renderContent: saved tab - allIds:",
+        savedPostsState.allIds,
+        "posts:",
+        savedPosts,
+      );
 
       if (!savedPosts.length) {
         return renderPlaceholder("bookmark", "Saved posts will appear here");
@@ -668,25 +738,72 @@ export const ProfileScreen = ({ navigation, route }) => {
   ]);
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: theme.background }}>
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={{ flex: 1, backgroundColor: theme.background }}
+    >
       <ScrollView contentContainerStyle={styles.container}>
-        <LinearGradient
-          colors={gradients.warm}
-          style={styles.banner}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        />
+        {isOwnProfile ? (
+          <LinearGradient
+            colors={gradients.warm}
+            style={styles.banner}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+          />
+        ) : (
+          <View style={styles.headerBar}>
+            <TouchableOpacity
+              hitSlop={8}
+              style={[
+                styles.iconBtn,
+                { borderColor: theme.border, backgroundColor: theme.card },
+              ]}
+              onPress={() => navigation.goBack()}
+            >
+              <Feather name="arrow-left" size={18} color={theme.text} />
+            </TouchableOpacity>
+
+            <View style={styles.rightIcons}>
+              <TouchableOpacity
+                tyle={[
+                  styles.iconBtn,
+                  { borderColor: theme.border, backgroundColor: theme.card, opacity: 0.75 },
+                ]}
+                onPress={() => {
+                  /* QR action */
+                }}
+              >
+                <AntDesign name="qrcode" size={18} color={theme.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.iconBtn,
+                  { borderColor: theme.border, backgroundColor: theme.card, opacity: 0.75 },
+                ]}
+                //onPress={() => handleOpenFollowers("connections")}
+              >
+                <Feather name="users" size={18} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
 
         <View style={styles.headerContent}>
           <Avatar uri={displayUser.avatarUri} size={120} />
           {loadingProfile && !viewedUser && (
-            <ActivityIndicator color={colors.peach} style={{ marginTop: spacing.sm }} />
+            <ActivityIndicator
+              color={colors.peach}
+              style={{ marginTop: spacing.sm }}
+            />
           )}
           <Text style={[styles.name, { color: theme.text }]}>
-            {displayUser.name}
+            {displayUser.name}{" "}
+            {displayUser.verified && (
+              <MaterialIcons name="verified" size={24} color="#FF8A65" />
+            )}
           </Text>
           {!!displayUser.location && (
-            <Text style={[styles.location, { color: theme.subText }]}> 
+            <Text style={[styles.location, { color: theme.subText }]}>
               {displayUser.location}
             </Text>
           )}
@@ -696,7 +813,9 @@ export const ProfileScreen = ({ navigation, route }) => {
             </Text>
           )}
           {!!displayUser.bio && (
-            <Text style={[styles.bio, { color: theme.text }]}>{displayUser.bio}</Text>
+            <Text style={[styles.bio, { color: theme.text }]}>
+              {displayUser.bio}
+            </Text>
           )}
 
           <View style={styles.statsRow}>
@@ -704,7 +823,9 @@ export const ProfileScreen = ({ navigation, route }) => {
               <Text style={[styles.statValue, { color: theme.text }]}>
                 {formatCount(stats.posts)}
               </Text>
-              <Text style={[styles.statLabel, { color: theme.subText }]}>Posts</Text>
+              <Text style={[styles.statLabel, { color: theme.subText }]}>
+                Posts
+              </Text>
             </View>
             <TouchableOpacity
               style={styles.statItem}
@@ -714,7 +835,9 @@ export const ProfileScreen = ({ navigation, route }) => {
               <Text style={[styles.statValue, { color: theme.text }]}>
                 {formatCount(stats.followers)}
               </Text>
-              <Text style={[styles.statLabel, { color: theme.subText }]}>Followers</Text>
+              <Text style={[styles.statLabel, { color: theme.subText }]}>
+                Followers
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.statItem}
@@ -724,7 +847,9 @@ export const ProfileScreen = ({ navigation, route }) => {
               <Text style={[styles.statValue, { color: theme.text }]}>
                 {formatCount(stats.following)}
               </Text>
-              <Text style={[styles.statLabel, { color: theme.subText }]}>Following</Text>
+              <Text style={[styles.statLabel, { color: theme.subText }]}>
+                Following
+              </Text>
             </TouchableOpacity>
           </View>
 
@@ -743,7 +868,9 @@ export const ProfileScreen = ({ navigation, route }) => {
                   onPress={handleSettingsPress}
                 >
                   <Feather name="settings" size={18} color={theme.text} />
-                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}> 
+                  <Text
+                    style={[styles.secondaryButtonText, { color: theme.text }]}
+                  >
                     Settings
                   </Text>
                 </TouchableOpacity>
@@ -752,9 +879,18 @@ export const ProfileScreen = ({ navigation, route }) => {
                   onPress={handleAccountPress}
                 >
                   <Feather name="shopping-bag" size={18} color={theme.text} />
-                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}> 
+                  <Text
+                    style={[styles.secondaryButtonText, { color: theme.text }]}
+                  >
                     Store Center
                   </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.primaryButton, styles.button]}
+                  onPress={handleGamesPress}
+                >
+                  <Feather name="slack" size={18} color={colors.white} />
+                  <Text style={styles.primaryButtonText}>Mini Games</Text>
                 </TouchableOpacity>
               </>
             ) : (
@@ -775,21 +911,25 @@ export const ProfileScreen = ({ navigation, route }) => {
                   />
                   <Text
                     style={[
-                      isFollowing ? styles.secondaryButtonText : styles.primaryButtonText,
+                      isFollowing
+                        ? styles.secondaryButtonText
+                        : styles.primaryButtonText,
                       isFollowing && { color: theme.text },
                     ]}
                   >
                     {followPending || loadingProfile
                       ? "Updating..."
                       : isFollowing
-                      ? "Following"
-                      : "Follow"}
+                        ? "Following"
+                        : "Follow"}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[
                     styles.button,
-                    donateEnabled ? styles.primaryButton : styles.secondaryButton,
+                    donateEnabled
+                      ? styles.primaryButton
+                      : styles.secondaryButton,
                   ]}
                   onPress={handleDonatePress}
                 >
@@ -804,7 +944,7 @@ export const ProfileScreen = ({ navigation, route }) => {
                         ? styles.primaryButtonText
                         : [styles.secondaryButtonText, { color: theme.text }]
                     }
-                  > 
+                  >
                     Donate
                   </Text>
                 </TouchableOpacity>
@@ -813,7 +953,9 @@ export const ProfileScreen = ({ navigation, route }) => {
                   onPress={handleMessagePress}
                 >
                   <Feather name="message-circle" size={18} color={theme.text} />
-                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}> 
+                  <Text
+                    style={[styles.secondaryButtonText, { color: theme.text }]}
+                  >
                     Message
                   </Text>
                 </TouchableOpacity>
@@ -847,7 +989,14 @@ export const ProfileScreen = ({ navigation, route }) => {
                 >
                   {tab.label}
                 </Text>
-                {focused && <View style={[styles.tabIndicator, { backgroundColor: colors.peach }]} />}
+                {focused && (
+                  <View
+                    style={[
+                      styles.tabIndicator,
+                      { backgroundColor: colors.peach },
+                    ]}
+                  />
+                )}
               </TouchableOpacity>
             );
           })}
@@ -855,8 +1004,6 @@ export const ProfileScreen = ({ navigation, route }) => {
 
         {renderContent}
       </ScrollView>
-
-
     </SafeAreaView>
   );
 };
@@ -871,6 +1018,26 @@ const styles = StyleSheet.create({
     height: 160,
     borderRadius: radii.card,
   },
+  headerBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.md,
+    marginBottom: 70,
+  },
+  rightIcons: {
+    flexDirection: "row",
+    gap: 10,
+    alignItems: 'center'
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   headerContent: {
     marginTop: -60,
     alignItems: "center",
@@ -879,7 +1046,10 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 24,
     fontWeight: "700",
-    textAlign: "center",
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 10,
+    justifyContent: "center",
   },
   location: {
     fontSize: 14,
@@ -1016,5 +1186,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "500",
   },
-
 });

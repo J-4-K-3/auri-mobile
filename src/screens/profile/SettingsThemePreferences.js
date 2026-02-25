@@ -5,6 +5,8 @@ import {
   Switch,
   Pressable,
   ActivityIndicator,
+  TouchableOpacity,
+  Alert,
 } from "react-native";
 import { useDispatch, useSelector } from "react-redux";
 import { Feather } from "@expo/vector-icons";
@@ -24,7 +26,7 @@ const themes = [
   { value: "dark", label: "Dark" },
   { value: "amoled", label: "AMOLED" },
   { value: "blush", label: "Blush" },
-  { value: "purple", label: "Purple" },
+  { value: "mint", label: "Mint" },
 ];
 
 // Memoized Row component - only re-renders if props change
@@ -130,6 +132,8 @@ const ThemeSwitches = React.memo(() => {
 
 ThemeSwitches.displayName = "ThemeSwitches";
 
+
+
 // Preference switches component
 const PreferenceSwitches = React.memo(() => {
   const dispatch = useDispatch();
@@ -211,5 +215,57 @@ const PreferenceSwitches = React.memo(() => {
 
 PreferenceSwitches.displayName = "PreferenceSwitches";
 
-export { ThemeSwitches, PreferenceSwitches, Row, Section };
+// Participation switches component
+const ParticipationSwitches = React.memo(() => {
+  const [auriGiveaways, setAuriGiveaways] = useState(true);
+  const [showAndTell, setShowAndTell] = useState(false);
+  const theme = useAppTheme();
+
+  return (
+    <Section title="Participation">
+      <Row
+        label="Auri Giveaways"
+        onPress={() => setAuriGiveaways(!auriGiveaways)}
+        right={
+          <View pointerEvents="none">
+            <Switch
+              value={auriGiveaways}
+              onValueChange={() => {}}
+              disabled={true}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+        }
+        icon="gift"
+      />
+      <Row
+        label="Show and Tell"
+        onPress={() => setShowAndTell(!showAndTell)}
+        right={
+          <View pointerEvents="none">
+            <Switch
+              value={showAndTell}
+              onValueChange={() => {}}
+              disabled={true}
+              trackColor={{ true: colors.peach }}
+            />
+          </View>
+        }
+        icon="star"
+      />
+      <TouchableOpacity
+        style={[styles.secondaryButton, { borderColor: colors.peach, marginTop: spacing.md }]}
+        onPress={() => Alert.alert("Learn about this", "Participation features allow you to engage with Auri's community events and sharing opportunities.")}
+      >
+        <Text style={[styles.secondaryButtonText, { color: colors.peach }]}>
+          Learn about this
+        </Text>
+      </TouchableOpacity>
+    </Section>
+  );
+});
+
+ParticipationSwitches.displayName = "ParticipationSwitches";
+
+export { ThemeSwitches, PreferenceSwitches, ParticipationSwitches, Row, Section };
 

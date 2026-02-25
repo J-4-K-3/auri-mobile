@@ -3,6 +3,7 @@ import {
   APPWRITE_DATABASE_ID,
   COLLECTION_POSTS_ID,
   COLLECTION_COMMENTS_ID,
+  COLLECTION_SHOP_BOOKMARKS_ID,
   IDs,
   Query,
   Permission,
@@ -344,4 +345,184 @@ export const updatePostRemote = async ({ postId, updates, collectionId }) => {
   );
 
   return mapPostDocument(document);
+};
+
+// ============================================
+// BOOKMARK FUNCTIONS - For saving posts to bookmark collection
+// ============================================
+
+/**
+ * Check if a post is already bookmarked by user
+ * @param {string} userId - The user ID
+ * @param {string} postId - The post ID to check
+ * @returns {Promise<boolean>} - True if bookmarked, false otherwise
+ */
+export const checkIsBookmarked = async ({ userId, postId }) => {
+  if (!userId || !postId) {
+    return false;
+  }
+
+  try {
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_SHOP_BOOKMARKS_ID,
+      [
+        Query.equal("userId", Number(userId)),
+        Query.equal("postId", Number(postId)),
+      ]
+    );
+    return response.documents && response.documents.length > 0;
+  } catch (error) {
+    console.warn("checkIsBookmarked error:", error);
+    return false;
+  }
+};
+
+/**
+ * Save a post to user's bookmarks
+ * @param {object} params - Parameters
+ * @param {string} params.userId - The user ID
+ * @param {string} params.postId - The post ID to save
+ * @param {string} [params.title] - Optional title for the bookmark
+ * @param {string} [params.description] - Optional description
+ * @returns {Promise<object>} - The created bookmark document
+ */
+export const saveBookmarkToRemote = async ({ userId, postId, title, description }) => {
+  if (!userId || !postId) {
+    throw new Error("saveBookmarkToRemote requires userId and postId.");
+  }
+
+  // bookmarkId must be a 64-bit integer, use timestamp-based value
+  const bookmarkId = Date.now();
+  const payload = {
+    bookmarkId: Number(bookmarkId), // Ensure it's a number for integer type
+    userId: Number(userId), // Ensure it's a number for integer type
+    postId: Number(postId), // Ensure it's a number for integer type
+    createdAt: new Date().toISOString(),
+    archived: false,
+  };
+
+  // Add optional fields if provided
+  if (title !== undefined) {
+    payload.title = title;
+  }
+  if (description !== undefined) {
+    payload.description = description;
+  }
+
+  const permissions = [
+    Permission.read(Role.user(userId)),
+    Permission.update(Role.user(userId)),
+    Permission.delete(Role.user(userId)),
+  ];
+
+  const document = await databases.createDocument(
+    APPWRITE_DATABASE_ID,
+    COLLECTION_SHOP_BOOKMARKS_ID,
+    IDs.unique(),
+    payload,
+    permissions
+  );
+
+  console.log("[postsApi] Bookmark created:", document.$id);
+  return document;
+};
+
+/**
+ * Remove a post from user's bookmarks
+ * @param {object} params - Parameters
+ * @param {string} params.userId - The user ID
+ * @param {string} params.postId - The post ID to remove
+ * @returns {Promise<{success: boolean}>}
+ */
+export const removeBookmarkFromRemote = async ({ userId, postId }) => {
+  if (!userId || !postId) {
+    throw new Error("removeBookmarkFromRemote requires userId and postId.");
+  }
+
+  try {
+    // First, find the bookmark document using numeric IDs
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_SHOP_BOOKMARKS_ID,
+      [
+        Query.equal("userId", Number(userId)),
+        Query.equal("postId", Number(postId)),
+      ]
+    );
+
+    if (response.documents && response.documents.length > 0) {
+      // Delete the first matching bookmark
+      const bookmarkDoc = response.documents[0];
+      await databases.deleteDocument(
+        APPWRITE_DATABASE_ID,
+        COLLECTION_SHOP_BOOKMARKS_ID,
+        bookmarkDoc.$id
+      );
+      console.log("[postsApi] Bookmark removed:", bookmarkDoc.$id);
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.warn("removeBookmarkFromRemote error:", error);
+    throw error;
+  }
+};
+
+/**
+ * Fetch all bookmarks for a user
+ * @param {object} params - Parameters
+ * @param {string} params.userId - The user ID
+ * @returns {Promise<Array>} - Array of bookmark documents with post data
+ */
+export const fetchBookmarksForUser = async ({ userId }) => {
+  if (!userId) {
+    console.warn("[postsApi] fetchBookmarksForUser: missing userId");
+    return [];
+  }
+
+  try {
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_SHOP_BOOKMARKS_ID,
+      [
+        Query.equal("userId", userId),
+        Query.equal("archived", false),
+        Query.orderDesc("createdAt"),
+      ]
+    );
+
+    const bookmarks = response.documents || [];
+    console.log("[postsApi] Fetched bookmarks:", bookmarks.length);
+
+    return bookmarks;
+  } catch (error) {
+    console.warn("fetchBookmarksForUser error:", error);
+    return [];
+  }
+};
+
+/**
+ * Toggle bookmark status for a post
+ * @param {object} params - Parameters
+ * @param {string} params.userId - The user ID
+ * @param {string} params.postId - The post ID to toggle
+ * @param {string} [params.title] - Optional title for the bookmark
+ * @param {string} [params.description] - Optional description
+ * @returns {Promise<{isBookmarked: boolean, bookmark?: object}>}
+ */
+export const toggleBookmark = async ({ userId, postId, title, description }) => {
+  if (!userId || !postId) {
+    throw new Error("toggleBookmark requires userId and postId.");
+  }
+
+  const isCurrentlyBookmarked = await checkIsBookmarked({ userId, postId });
+
+  if (isCurrentlyBookmarked) {
+    await removeBookmarkFromRemote({ userId, postId });
+    return { isBookmarked: false };
+  } else {
+    const bookmark = await saveBookmarkToRemote({ userId, postId, title, description });
+    return { isBookmarked: true, bookmark };
+  }
 };

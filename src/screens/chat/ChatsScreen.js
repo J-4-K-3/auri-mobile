@@ -3,133 +3,103 @@ import React, { useState } from "react";
 import {
   View,
   Text,
-  FlatList,
   StyleSheet,
   TouchableOpacity,
-  TextInput,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
-import { useSelector } from "react-redux";
-import { spacing, colors, gradients } from "../../theme/tokens";
 import { useAppTheme } from "../../theme";
-import { LinearGradient } from "expo-linear-gradient";
+import { Input } from "../../components/Input";
+import { spacing, colors } from "../../theme/tokens";
 
 export const ChatsScreen = ({ navigation }) => {
   const theme = useAppTheme();
-  const chats = useSelector((state) => state.chat.chats);
-  const users = useSelector((state) => state.users.byId);
+  const [activeTab, setActiveTab] = useState("Chats");
 
-  const [activeTab, setActiveTab] = useState("All");
+  const shopName = () => {
+    navigation.navigate("ShopIntroStack");
+  }
 
-  const filteredChats = chats.filter((chat) => {
-    if (activeTab === "All") return true;
-    if (activeTab === "Group") return chat.isGroup;
-    if (activeTab === "Requests") return chat.isRequest;
-    return true;
-  });
+  const renderChatsTab = () => (
+    <View style={styles.tabContent}>
+      <Text style={[styles.developmentText, { color: theme.text }]}>
+        Chat's is currently under development
+      </Text>
+    </View>
+  );
 
-  const renderChat = ({ item }) => {
-    const partnerId = item.participants.find((id) => id !== "you");
-    const partner = users[partnerId] || {};
-    const lastMessage =
-      item.messages && item.messages.length > 0
-        ? item.messages[item.messages.length - 1]
-        : {};
-
-    return (
-      <TouchableOpacity
-        style={[styles.chatRow, { backgroundColor: theme.background }]}
-        onPress={() => navigation.navigate("Thread", { chatId: item.id })}
-      >
-        <View style={[styles.avatar, { backgroundColor: theme.border }]} />
-        <View style={styles.chatContent}>
-          <Text style={[styles.chatName, { color: theme.text }]}>
-            {partner.name || "Auri Friend"}
-          </Text>
-          <Text
-            style={[
-              styles.chatMessage,
-              { color: theme.subText },
-              lastMessage.isTyping && {
-                fontStyle: "italic",
-                color: colors.peach,
-              },
-            ]}
-            numberOfLines={1}
-          >
-            {lastMessage.isTyping
-              ? "typing..."
-              : lastMessage.payload || "No messages yet"}
-          </Text>
-        </View>
-        <View style={styles.chatMeta}>
-          <Text style={[styles.timestamp, { color: theme.subText }]}>2m ago</Text>
-          {item.unreadCount > 0 && (
-            <View style={styles.unreadBadge}>
-              <Text style={styles.unreadText}>{item.unreadCount}</Text>
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  const renderRequestsTab = () => (
+    <View style={styles.tabContent}>
+      <Text style={[styles.developmentText, { color: theme.text }]}>
+        Requests is currently under development
+      </Text>
+    </View>
+  );
 
   return (
     <SafeAreaView
       edges={['top', 'left', 'right']}
       style={[styles.container, { backgroundColor: theme.background }]}
     >
-      {/*<View style={styles.header}>
-        <Text style={styles.title}>Chats</Text>
-        <TextInput placeholder="Search" style={styles.searchInput} />
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={[styles.title, { color: theme.text }]}>Chat</Text>
+        <TouchableOpacity style={[styles.headerIcon, { backgroundColor: theme.card }]}>
+          <Feather name="more-horizontal" size={20} color={theme.text} />
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.tabs}>
-        {["All", "Group", "Requests"].map((tab) => (
-          <TouchableOpacity key={tab} onPress={() => setActiveTab(tab)}>
-            {activeTab === tab ? (
-              <LinearGradient
-                colors={gradients.warm}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.activeTab}
-              >
-                <Text style={styles.activeTabText}>{tab}</Text>
-              </LinearGradient>
-            ) : (
-              <View style={styles.inactiveTab}>
-                <Text style={styles.inactiveTabText}>{tab}</Text>
-              </View>
-            )}
+      {/* Search Input */}
+      <View style={styles.searchContainer}>
+        <Input
+          placeholder="Search the Chat..."
+          placeholderTextColor={theme.subText}
+        />
+      </View>
+
+      {/* Pill Tabs */}
+      <View style={styles.tabsContainer}>
+        <View style={[styles.pillContainer, { backgroundColor: theme.card }]}>
+          <TouchableOpacity
+            style={[
+              styles.pillTab,
+              activeTab === "Chats" && { backgroundColor: colors.peach },
+            ]}
+            onPress={() => setActiveTab("Chats")}
+          >
+            <Text
+              style={[
+                styles.pillText,
+                { color: activeTab === "Chats" ? colors.white : theme.subText },
+              ]}
+            >
+              Chats
+            </Text>
           </TouchableOpacity>
-        ))}
+          <TouchableOpacity
+            style={[
+              styles.pillTab,
+              activeTab === "Requests" && { backgroundColor: colors.peach },
+            ]}
+            onPress={() => setActiveTab("Requests")}
+          >
+            <Text
+              style={[
+                styles.pillText,
+                { color: activeTab === "Requests" ? colors.white : theme.subText },
+              ]}
+            >
+              Requests
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <FlatList
-        data={filteredChats}
-        renderItem={renderChat}
-        keyExtractor={(item) => item.id}
-        ItemSeparatorComponent={() => (
-          <View style={{ height: 1, backgroundColor: colors.slate700 }} />
-        )}
-      />
-
-      <TouchableOpacity activeOpacity={0.8} style={styles.fab}>
-        <LinearGradient
-          colors={gradients.warm}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.fabInner}
-        >
-          <Feather name="more-horizontal" size={24} color={colors.white} />
-        </LinearGradient>
-      </TouchableOpacity>*/}
-      <Text
-        style={{ color: theme.subText, alignSelf: "center", marginTop: 50 }}
-      >
-        Chat's coming soon
-      </Text>
+      {/* Tab Content */}
+      <ScrollView style={styles.content}>
+        {activeTab === "Chats" ? renderChatsTab() : renderRequestsTab()}
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -137,110 +107,61 @@ export const ChatsScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.slate900,
   },
   header: {
-    padding: spacing.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: spacing.lg,
   },
   title: {
-    fontSize: 22,
+    fontSize: 26,
     fontWeight: "700",
-    color: colors.white,
+    letterSpacing: 1,
   },
-  searchInput: {
+  headerIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchContainer: {
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
     marginTop: spacing.md,
-    padding: 15,
-    backgroundColor: colors.slate700,
-    borderRadius: 10,
-    color: colors.white,
-    fontSize: 16,
   },
-  headerIcons: {
-    flexDirection: "row",
-    gap: spacing.lg,
-  },
-  tabs: {
-    flexDirection: "row",
-    gap: spacing.md,
+  tabsContainer: {
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingBottom: spacing.md,
   },
-  activeTab: {
-    paddingHorizontal: spacing.lg,
+  pillContainer: {
+    flexDirection: "row",
+    borderRadius: 25,
+    padding: 4,
+    alignSelf: "flex-start",
+  },
+  pillTab: {
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     borderRadius: 20,
   },
-  activeTabText: {
-    color: colors.white,
+  pillText: {
+    fontSize: 14,
     fontWeight: "600",
   },
-  inactiveTab: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.slate700,
-  },
-  inactiveTabText: {
-    color: colors.slate100,
-  },
-  chatRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: spacing.lg,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.slate700,
-    marginRight: spacing.md,
-  },
-  chatContent: {
+  content: {
     flex: 1,
   },
-  chatName: {
+  tabContent: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xl,
+  },
+  developmentText: {
     fontSize: 16,
-    fontWeight: "600",
-    color: colors.white,
-  },
-  chatMessage: {
-    fontSize: 14,
-    color: colors.slate100,
-    marginTop: 2,
-  },
-  chatMeta: {
-    alignItems: "flex-end",
-    gap: 4,
-  },
-  timestamp: {
-    fontSize: 12,
-    color: colors.slate100,
-  },
-  unreadBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.peach,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 6,
-  },
-  unreadText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: colors.white,
-  },
-  fab: {
-    position: "absolute",
-    bottom: 24,
-    right: 24,
-  },
-  fabInner: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    justifyContent: "center",
-    alignItems: "center",
+    fontWeight: "500",
   },
 });
+
+export default ChatsScreen;

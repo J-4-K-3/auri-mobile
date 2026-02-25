@@ -1,5 +1,5 @@
 ﻿import React, { useState } from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDispatch } from "react-redux";
 import * as Haptics from "expo-haptics";
@@ -21,7 +21,7 @@ export const LoginScreen = ({ navigation }) => {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
 
-    const handleLogin = async () => {
+  const handleLogin = async () => {
     if (!email || !password) {
       setError("Please enter your email and password.");
       return;
@@ -107,8 +107,7 @@ export const LoginScreen = ({ navigation }) => {
   };
 
   const handleForgot = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setError("Password reset link (mock) sent to your inbox.");
+    navigation.navigate("ForgotPass");
   };
 
   return (
@@ -147,7 +146,7 @@ export const LoginScreen = ({ navigation }) => {
           New here?{" "}
           <Text
             style={{ color: theme.text, fontWeight: "600", opacity: 0.75 }}
-            //onPress={() => navigation.navigate("SignupCreds")}
+            onPress={() => navigation.navigate("SignupCreds")}
           >
             Create account
           </Text>
@@ -182,6 +181,3 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
 });
-
-
-

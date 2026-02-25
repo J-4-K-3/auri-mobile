@@ -16,7 +16,7 @@ import { useDispatch } from "react-redux";
 import { Button } from "../../components/Button";
 import { Input } from "../../components/Input";
 import { Chip } from "../../components/Chip";
-import { safeLogin, safeUpsertUserProfile } from "../../lib/Auth";
+import { safeLogin, safeUpsertUserProfile, createFirstUserAccount, setActiveAccountId } from "../../lib/Auth";
 import { account } from "../../lib/Appwrite";
 import { useAppTheme } from "../../theme";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -652,6 +652,29 @@ export const SignupProfileScreen = ({ navigation, route }) => {
       if (normalizedDonationLink !== donationLink) {
         setDonationLink(normalizedDonationLink);
       }
+
+      // Create the first user account for this user
+      try {
+        console.log("Creating first user account for:", user.$id);
+        const firstAccount = await createFirstUserAccount(user.$id, {
+          name: normalizedName,
+          email: user.email,
+          avatarUri: resolvedAvatarUri,
+        });
+        
+        // Set this as the active account in AsyncStorage
+        await setActiveAccountId(firstAccount.$id);
+        await AsyncStorage.setItem("@auri_active_account_id", firstAccount.$id);
+        
+        console.log("First user account created successfully:", firstAccount.$id);
+      } catch (accountError) {
+        console.error("CRITICAL: Failed to create first user account:", accountError);
+        // This is critical - show error to user
+        setError("Failed to create account. Please try again.");
+        setSaving(false);
+        return;
+      }
+
       navigation.navigate("Tutorial");
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => undefined

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "483833760133",
+    "project_id": "auri-20f64",
+    "storage_bucket": "auri-20f64.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:483833760133:android:35d6c58c1044c938dbdcec",
+        "android_client_info": {
+          "package_name": "com.jake285.Auri"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBt0UtH7sCE6i2zt-EQq8UvpXrIH5cYvfM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

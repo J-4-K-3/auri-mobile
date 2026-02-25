@@ -34,6 +34,6 @@ const authSlice = createSlice({
   },
 });
 
-export const { completeOnboarding, resetOnboarding, loginSuccess, signupComplete, logout } = authSlice.actions;
+export const { completeOnboarding, resetOnboarding, loginSuccess, signupComplete, setUserId, logout } = authSlice.actions;
 
 export default authSlice.reducer;

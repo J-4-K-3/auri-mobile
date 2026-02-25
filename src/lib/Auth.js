@@ -5,6 +5,7 @@ import {
   databases,
   APPWRITE_DATABASE_ID,
   COLLECTION_USERS_ID,
+  COLLECTION_USER_ACCOUNTS_ID,
   Permission,
   Role,
   Query,
@@ -180,7 +181,7 @@ export const safeLogin = async (email, password) => {
     if (currentUser && currentUser.email?.toLowerCase() === normalizedEmail.toLowerCase()) {
       return currentUser; // Already logged in
     }
-    await account.deleteSessions();
+    await account.deleteSessions('current');
   } catch (error) {
     // No active session or unable to clear sessions; proceed to login
   }
@@ -205,7 +206,7 @@ export const loginWithEmail = async (email, password) => {
 
 // LOGOUT (delete all sessions)
 export const logoutCurrent = async () => {
-  return await account.deleteSessions();
+  return await account.deleteSessions('current'); 
 };
 
 // WHO AM I?
@@ -366,5 +367,324 @@ export const safeUpsertUserProfile = async (userId, profileData) => {
   }
 };
 
+// ==========================================
+// USER ACCOUNTS - For multi-account support
+// ==========================================
 
+/**
+ * Create a new user account in the user_accounts collection
+ * @param {string} ownerId - The user ID who owns this account
+ * @param {object} accountData - Account data { username, avatarUri, email }
+ * @returns {Promise<object>} Created account document
+ */
+export const createUserAccount = async (ownerId, accountData) => {
+  if (!ownerId) {
+    throw new Error("Owner ID is required to create an account.");
+  }
 
+  const username = sanitizeString(accountData.username, 150, "User");
+  const avatarUri = sanitizeString(accountData.avatarUri, 500, "");
+  const email = sanitizeString(accountData.email, 100, "");
+
+  const payload = {
+    ownerId,
+    username,
+    avatarUri: avatarUri || null,
+    email: email || null,
+    lastActive: new Date().toISOString(),
+  };
+
+  // Use Role.any() for read so all users can see all accounts on the device
+  // Only the owner can update/delete their own accounts
+  const permissions = [
+    Permission.read(Role.any()),
+    Permission.update(Role.user(ownerId)),
+    Permission.delete(Role.user(ownerId)),
+  ];
+
+  return await databases.createDocument(
+    APPWRITE_DATABASE_ID,
+    COLLECTION_USER_ACCOUNTS_ID,
+    IDs.unique(),
+    payload,
+    permissions
+  );
+};
+
+/**
+ * Get all accounts from the user_accounts collection
+ * Uses listDocuments without ownerId filter - Appwrite will only return
+ * documents the user has permission to read based on document-level permissions
+ * This avoids the "collections.read" scope requirement
+ * @returns {Promise<Array>} Array of account documents
+ */
+export const getUserAccounts = async () => {
+  try {
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      [Query.orderDesc("lastActive"), Query.limit(100)]
+    );
+    return response.documents || [];
+  } catch (error) {
+    console.warn("getUserAccounts: Unable to fetch accounts", error);
+    return [];
+  }
+};
+
+/**
+ * Get a single account by account ID
+ * @param {string} accountId - The account document ID
+ * @returns {Promise<object|null>} Account document or null
+ */
+export const getAccountById = async (accountId) => {
+  if (!accountId) {
+    return null;
+  }
+
+  try {
+    return await databases.getDocument(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      accountId
+    );
+  } catch (error) {
+    console.warn("getAccountById: Unable to fetch account", error);
+    return null;
+  }
+};
+
+/**
+ * Update an account's lastActive timestamp
+ * @param {string} accountId - The account document ID
+ * @returns {Promise<object>} Updated account document
+ */
+export const updateAccountLastActive = async (accountId) => {
+  if (!accountId) {
+    throw new Error("Account ID is required.");
+  }
+
+  return await databases.updateDocument(
+    APPWRITE_DATABASE_ID,
+    COLLECTION_USER_ACCOUNTS_ID,
+    accountId,
+    { lastActive: new Date().toISOString() }
+  );
+};
+
+/**
+ * Update an account's profile
+ * @param {string} accountId - The account document ID
+ * @param {object} updates - Fields to update { username, avatarUri, email }
+ * @returns {Promise<object>} Updated account document
+ */
+export const updateUserAccount = async (accountId, updates) => {
+  if (!accountId) {
+    throw new Error("Account ID is required.");
+  }
+
+  const payload = {};
+
+  if (updates.username !== undefined) {
+    payload.username = sanitizeString(updates.username, 150, "User");
+  }
+  if (updates.avatarUri !== undefined) {
+    payload.avatarUri = sanitizeString(updates.avatarUri, 500, "");
+  }
+  if (updates.email !== undefined) {
+    payload.email = sanitizeString(updates.email, 100, "");
+  }
+
+  return await databases.updateDocument(
+    APPWRITE_DATABASE_ID,
+    COLLECTION_USER_ACCOUNTS_ID,
+    accountId,
+    payload
+  );
+};
+
+/**
+ * Delete a user account
+ * @param {string} accountId - The account document ID
+ * @returns {Promise<void>}
+ */
+export const deleteUserAccount = async (accountId) => {
+  if (!accountId) {
+    throw new Error("Account ID is required.");
+  }
+
+  return await databases.deleteDocument(
+    APPWRITE_DATABASE_ID,
+    COLLECTION_USER_ACCOUNTS_ID,
+    accountId
+  );
+};
+
+/**
+ * Count how many accounts a user has
+ * @param {string} ownerId - The user ID
+ * @returns {Promise<number>} Number of accounts
+ */
+export const countUserAccounts = async (ownerId) => {
+  if (!ownerId) {
+    return 0;
+  }
+
+  try {
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      [Query.equal("ownerId", ownerId), Query.limit(1)]
+    );
+    return response.total || 0;
+  } catch (error) {
+    console.warn("countUserAccounts: Unable to count accounts", error);
+    return 0;
+  }
+};
+
+/**
+ * Get the active account from AsyncStorage
+ * @returns {Promise<string|null>} Active account ID or null
+ */
+export const getActiveAccountId = async () => {
+  try {
+    const AsyncStorage = require("@react-native-async-storage/async-storage").default;
+    return await AsyncStorage.getItem("@auri_active_account_id");
+  } catch (error) {
+    console.warn("getActiveAccountId: Unable to get from storage", error);
+    return null;
+  }
+};
+
+/**
+ * Set the active account in AsyncStorage
+ * @param {string} accountId - The account document ID to set as active
+ * @returns {Promise<void>}
+ */
+export const setActiveAccountId = async (accountId) => {
+  try {
+    const AsyncStorage = require("@react-native-async-storage/async-storage").default;
+    if (accountId) {
+      await AsyncStorage.setItem("@auri_active_account_id", accountId);
+    } else {
+      await AsyncStorage.removeItem("@auri_active_account_id");
+    }
+  } catch (error) {
+    console.warn("setActiveAccountId: Unable to set in storage", error);
+  }
+};
+
+/**
+ * Create the first account for a new user (from their profile)
+ * @param {string} ownerId - The user ID
+ * @param {object} userProfile - User profile data { name, email, avatarUri }
+ * @returns {Promise<object>} Created account document
+ */
+export const createFirstUserAccount = async (ownerId, userProfile) => {
+  return await createUserAccount(ownerId, {
+    username: userProfile.name || "User",
+    avatarUri: userProfile.avatarUri || null,
+    email: userProfile.email || null,
+  });
+};
+
+/**
+ * Fix permissions on all user accounts to allow any user to read them
+ * This is needed for accounts created before we added Permission.read(Role.any())
+ * Run this once or when accounts aren't visible to other users
+ * @returns {Promise<number>} Number of accounts updated
+ */
+export const fixAccountPermissions = async () => {
+  try {
+    // Get all accounts
+    const response = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      [Query.limit(100)]
+    );
+
+    let updatedCount = 0;
+
+    for (const account of response.documents || []) {
+      const ownerId = account.ownerId;
+      
+      // Update document with new permissions
+      await databases.updateDocument(
+        APPWRITE_DATABASE_ID,
+        COLLECTION_USER_ACCOUNTS_ID,
+        account.$id,
+        { lastActive: account.lastActive }, // Triggers update
+        [
+          Permission.read(Role.any()),
+          Permission.update(Role.user(ownerId)),
+          Permission.delete(Role.user(ownerId)),
+        ]
+      );
+      
+      updatedCount++;
+      console.log(`Fixed permissions for account: ${account.$id}`);
+    }
+
+    console.log(`Fixed permissions on ${updatedCount} accounts`);
+    return updatedCount;
+  } catch (error) {
+    console.error("Failed to fix account permissions:", error);
+    throw error;
+  }
+};
+
+/**
+ * Ensure the owner account exists in user_accounts collection
+ * This creates a "primary" account for the user if it doesn't exist
+ * @param {string} ownerId - The user ID
+ * @param {object} userProfile - User profile data { name, email, avatarUri }
+ * @returns {Promise<object>} The owner (primary) account document
+ */
+export const ensureOwnerAccountExists = async (ownerId, userProfile) => {
+  if (!ownerId) {
+    throw new Error("Owner ID is required.");
+  }
+
+  try {
+    // Check if a primary account already exists for this owner
+    const existing = await databases.listDocuments(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      [Query.equal("ownerId", ownerId), Query.equal("isPrimary", true), Query.limit(1)]
+    );
+
+    if (existing.total > 0) {
+      console.log("Owner account already exists:", existing.documents[0].$id);
+      return existing.documents[0];
+    }
+
+    // Create the primary account for the owner
+    console.log("Creating owner account for:", ownerId);
+    const payload = {
+      ownerId,
+      username: userProfile.name || "Me",
+      avatarUri: userProfile.avatarUri || null,
+      email: userProfile.email || null,
+      lastActive: new Date().toISOString(),
+      isPrimary: true,
+    };
+
+    const permissions = [
+      Permission.read(Role.any()),
+      Permission.update(Role.user(ownerId)),
+      Permission.delete(Role.user(ownerId)),
+    ];
+
+    return await databases.createDocument(
+      APPWRITE_DATABASE_ID,
+      COLLECTION_USER_ACCOUNTS_ID,
+      IDs.unique(),
+      payload,
+      permissions
+    );
+  } catch (error) {
+    console.error("ensureOwnerAccountExists failed:", error);
+    throw error;
+  }
+};

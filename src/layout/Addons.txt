@@ -1,0 +1,44 @@
+/*### Premium Features ###*/
+
+LAYOUTS (Already Implemented)
+1. Social Feed - Clean social networking experience
+2. Immersive - Content-first with hidden tab bar
+3. Compact - Information-dense UI
+4. Auri Pulse - Social activity focus with reactions
+5. Canvas - Fully customizable layout
+
+CORE PREMIUM FEATURES
+6. Family & Friends tag in Games - Special badge for close connections
+7. Hidden Features - Access unreleased features early
+8. Decreased prices on Shop - Exclusive 20% discount on all items
+9. VIP Feedbacks - Direct line to developers for feature requests
+
+ADVANCED FEATURES
+10. Custom Story Effects - Exclusive AR filters and animations
+11. Advanced Analytics - Track post performance with detailed insights
+12. Priority Support - 24-hour response time vs 48-hour standard
+13. Extended Video Length - Upload up to 10 min videos (vs 2 min)
+14. High Quality Originals - Download your content in original quality
+15. Ad-Free Experience - Browse without advertisements
+16. Custom Profile Themes - Personalized colors and backgrounds
+17. Verified Badge - Gold checkmark for authenticity
+18. Early Access - New features before anyone else
+19. Exclusive Stickers - Premium sticker pack for stories
+20. Multiple Accounts - Manage up to 5 accounts seamlessly
+21. Cloud Backup - Auto-backup of posts and stories
+22. Cross-Platform Sync - Access data across devices
+
+SOCIAL FEATURES
+23. Super Like - Stand out with animated super likes
+24. Story Highlights - Unlimited highlights (free users: 5 max)
+25. Profile Views - See who viewed your profile
+26. Secret Crush - Match privately before revealing
+27. Group Video Calls - Up to 8 participants (free: 4)
+
+MONETIZATION
+28. In-App tipping - Receive tips from supporters
+29. Merchandise Store - Integrated shop for creators
+30. Affiliate Dashboard - Track affiliate earnings
+
+Note: Features marked as "Already Implemented" are available in v1.0
+      Remaining features are planned for future releases

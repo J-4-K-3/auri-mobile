@@ -9,6 +9,9 @@ import {
   RefreshControl,
   Platform,
   Alert,
+  Modal,
+  TextInput,
+  TouchableOpacity,
 } from "react-native";
 import {
   SafeAreaView,
@@ -133,6 +136,35 @@ export const HomeScreen = () => {
     (state) => state.notifications.unreadCount
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [isPasscodeModalVisible, setIsPasscodeModalVisible] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState("");
+  const [showAccessDenied, setShowAccessDenied] = useState(false);
+  const tapCountRef = React.useRef(0);
+  const tapTimerRef = React.useRef(null);
+
+  const handleAuriPress = useCallback(() => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current);
+    }
+    tapTimerRef.current = setTimeout(() => {
+      tapCountRef.current = 0;
+    }, 2000);
+  }, []);
+
+  const handleAuriLongPress = useCallback(() => {
+    if (tapCountRef.current >= 2) {
+      setIsPasscodeModalVisible(true);
+      tapCountRef.current = 0;
+    }
+  }, []);
+
+  const handlePasscodeSubmit = useCallback(() => {
+    if (passcodeInput.trim().length > 0) {
+      setShowAccessDenied(true);
+    }
+  }, [passcodeInput]);
+
   const currentUserIdRef = React.useRef(currentUserId);
   const feedUserIds = useMemo(() => {
     const followingIds = Array.isArray(currentUser?.following)
@@ -546,7 +578,14 @@ export const HomeScreen = () => {
     return (
       <View style={styles.headerWrapper}>
         <View style={styles.headerRow}>
-          <Text style={[styles.wordmark, { color: theme.text }]}>Auri</Text>
+          <Pressable
+            onPress={handleAuriPress}
+            onLongPress={handleAuriLongPress}
+            delayLongPress={400}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          >
+            <Text style={[styles.wordmark, { color: theme.text }]}>Auri</Text>
+          </Pressable>
           <View style={styles.headerActions}>
             <Pressable
               style={[
@@ -569,9 +608,9 @@ export const HomeScreen = () => {
               style={[
                 styles.iconButton,
                 styles.shadow,
-                { backgroundColor: theme.card, opacity: 0.75 },
+                { backgroundColor: theme.card },
               ]}
-              //onPress={handleSearchPress}
+              onPress={handleSearchPress}
             >
               <Feather name="search" size={20} color={theme.text} />
             </Pressable>
@@ -579,9 +618,9 @@ export const HomeScreen = () => {
               style={[
                 styles.iconButton,
                 styles.shadow,
-                { backgroundColor: theme.card, opacity: 0.75 },
+                { backgroundColor: theme.card },
               ]}
-              //onPress={handleShopPress}
+              onPress={handleShopPress}
             >
               <Feather name="shopping-bag" size={20} color={theme.text} />
             </Pressable>
@@ -608,6 +647,8 @@ export const HomeScreen = () => {
     handleNotificationsPress,
     handleSearchPress,
     handleShopPress,
+    handleAuriPress,
+    handleAuriLongPress,
     storyEntries,
     renderStoryItem,
     unreadNotifications,
@@ -702,6 +743,61 @@ export const HomeScreen = () => {
       >
         <Feather name="plus" size={24} color={colors.white} />
       </Pressable>
+
+      <Modal
+        visible={isPasscodeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setIsPasscodeModalVisible(false);
+          setShowAccessDenied(false);
+          setPasscodeInput("");
+        }}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => {
+            setIsPasscodeModalVisible(false);
+            setShowAccessDenied(false);
+            setPasscodeInput("");
+          }}
+        >
+          <View
+            style={[styles.modalContent, { backgroundColor: theme.card }]}
+            onStartShouldSetResponder={() => true}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
+            <Text style={[styles.modalNote, { color: theme.text }]}>
+              Enter pass the passcode you found in the input below to get through
+            </Text>
+            <TextInput
+              style={[
+                styles.passcodeInput,
+                { color: theme.text, borderColor: theme.border || "#ccc" },
+              ]}
+              placeholder="Passcode"
+              placeholderTextColor={theme.subText}
+              value={passcodeInput}
+              onChangeText={(text) => {
+                setPasscodeInput(text);
+                setShowAccessDenied(false);
+              }}
+              secureTextEntry
+              autoFocus
+            />
+            <TouchableOpacity
+              style={styles.enterButton}
+              onPress={handlePasscodeSubmit}
+            >
+              <Text style={styles.enterButtonText}>Enter</Text>
+            </TouchableOpacity>
+            {showAccessDenied && (
+              <Text style={styles.accessDeniedText}>Access denied</Text>
+            )}
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
@@ -762,7 +858,7 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "600",
     marginBottom: spacing.md,
   },
@@ -810,6 +906,52 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: "center",
     justifyContent: "center",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  modalContent: {
+    width: "80%",
+    borderRadius: 20,
+    padding: spacing.xl,
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  modalNote: {
+    fontSize: 16,
+    textAlign: "center",
+    marginBottom: spacing.sm,
+  },
+  passcodeInput: {
+    width: "100%",
+    height: 50,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: spacing.md,
+    fontSize: 16,
+  },
+  enterButton: {
+    width: "100%",
+    height: 50,
+    backgroundColor: colors.peach,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: spacing.sm,
+  },
+  enterButtonText: {
+    color: colors.white,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  accessDeniedText: {
+    color: "#ff4444",
+    fontSize: 14,
+    fontWeight: "600",
+    marginTop: spacing.xs,
   },
 });
 

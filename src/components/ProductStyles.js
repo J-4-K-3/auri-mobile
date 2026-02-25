@@ -377,6 +377,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.peach,
     borderColor: colors.peach,
   },
+  colorSwatch: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.3)",
+    backgroundColor: "#808080",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  selectedColorSwatch: {
+    borderColor: colors.white,
+    borderWidth: 3,
+  },
   colorCardText: {
     fontSize: 12,
     fontWeight: "600",

@@ -11,7 +11,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Feather } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { useDispatch, useSelector } from "react-redux";
-
 import { useAppTheme } from "../../theme";
 import { spacing, colors, radii } from "../../theme/tokens";
 import { timeAgo } from "../../utils/time";
@@ -67,6 +66,27 @@ const notificationMessage = (notification, usersById) => {
       return `${actorName} sent you a donation`;
     case "follow":
       return `${actorName} started following you`;
+    // Shop notification types
+    case "purchase":
+      return `${actorName} purchased your product`;
+    case "order":
+      return `You have a new order`;
+    case "product_listed":
+      return `${actorName} listed a new product`;
+    case "sale":
+      return `Your product is on sale`;
+    case "seller_update":
+      return `You have an update from a seller`;
+    case "buyer_message":
+      return `${actorName} sent you a message`;
+    case "wishlist":
+      return `${actorName} added your product to wishlist`;
+    case "refund":
+      return `You have a refund request`;
+    case "delivery":
+      return `Your order has been delivered`;
+    case "payment":
+      return `Payment confirmation for your order`;
     default:
       return `${actorName} sent a notification`;
   }

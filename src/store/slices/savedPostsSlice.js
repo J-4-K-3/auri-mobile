@@ -78,6 +78,59 @@ const savedPostsSlice = createSlice({
     resetSavedPosts(state) {
       console.warn('[savedPostsSlice] resetSavedPosts is deprecated, use resetSavedPostsForUser');
     },
+    // Action to set bookmarked state for a specific post
+    setIsBookmarked(state, action) {
+      const { userId, postId, isBookmarked } = action.payload;
+      if (!userId || !postId) {
+        return;
+      }
+
+      if (!state.users[userId]) {
+        state.users[userId] = { byId: {}, allIds: [] };
+      }
+
+      // If bookmarked, ensure post exists in state (it might be added later from API)
+      if (isBookmarked && !state.users[userId].byId[postId]) {
+        // Just mark the ID as bookmarked without full post data
+        if (!state.users[userId].allIds.includes(postId)) {
+          state.users[userId].allIds.push(postId);
+        }
+      }
+    },
+    // Action to hydrate saved posts from remote bookmark data
+    hydrateSavedPostsFromRemote(state, action) {
+      const { userId, bookmarks } = action.payload;
+      if (!userId) return;
+
+      if (!state.users[userId]) {
+        state.users[userId] = { byId: {}, allIds: [] };
+      }
+
+      (bookmarks || []).forEach((bookmark) => {
+        if (!bookmark?.postId) {
+          return;
+        }
+
+        // Create a post-like object from the bookmark data
+        const postData = {
+          id: bookmark.postId,
+          userId: bookmark.userId,
+          title: bookmark.title,
+          description: bookmark.description,
+          createdAt: bookmark.createdAt,
+          $createdAt: bookmark.$createdAt,
+          archived: bookmark.archived,
+          isFromBookmark: true,
+          bookmarkId: bookmark.bookmarkId || bookmark.$id,
+        };
+
+        state.users[userId].byId[bookmark.postId] = postData;
+
+        if (!state.users[userId].allIds.includes(bookmark.postId)) {
+          state.users[userId].allIds.push(bookmark.postId);
+        }
+      });
+    },
   },
 });
 
@@ -86,6 +139,8 @@ export const {
   savePostForUser,
   unsavePostForUser,
   resetSavedPostsForUser,
+  setIsBookmarked,
+  hydrateSavedPostsFromRemote,
   hydrateSavedPosts,
   savePost,
   unsavePost,

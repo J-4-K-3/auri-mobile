@@ -41,6 +41,9 @@ import {
   setPostArchived,
   deletePostRemote,
   updatePostRemote,
+  saveBookmarkToRemote,
+  removeBookmarkFromRemote,
+  checkIsBookmarked,
 } from "../lib/postsApi";
 import { upsertUser } from "../store/slices/usersSlice";
 import { followUser } from "../lib/usersApi";
@@ -326,9 +329,13 @@ export const PostCard = ({
     }
 
     try {
+      // Deep link for users with Auri app installed
       const deepLink = `auri://post/${post.id}`;
-      // ADD: enhanced share message with emoji and call-to-action
-      const message = `📸 Check out this amazing post on Auri!\n\n${deepLink}\n\n✨ Join the community and share your moments!`;
+      // Web URL for users without the app
+      const webUrl = `https://auri-platform.vercel.app/p/${post.id}`;
+      
+      // Enhanced share message with both links for universal sharing
+      const message = `Check out this amazing post on Auri!\n\n${deepLink}\n\nOr visit on web:\n${webUrl}\n\nJoin the community and share your moments!`;
 
       await Share.share({
         message,
@@ -342,16 +349,21 @@ export const PostCard = ({
     }
   }, [post?.id, handleCloseMenu]);
 
-  const handleSavePost = useCallback(() => {
+  const handleSavePost = useCallback(async () => {
+    if (!currentUserId || !post?.id) {
+      handleCloseMenu();
+      return;
+    }
+
     handleCloseMenu();
-    // Save only essential post data to avoid serialization issues
+
+    // Prepare post data
     const postToSave = {
       id: post?.id,
       userId: post?.userId,
       text: post?.text,
       caption: post?.caption,
       mediaUrl: post?.mediaUrl,
-      // Ensure media is not undefined before assigning
       ...(post?.media ? { media: post.media } : {}),
       likes: post?.likes || [],
       commentCount: post?.commentCount,
@@ -360,10 +372,43 @@ export const PostCard = ({
       $createdAt: post?.$createdAt,
       archived: post?.archived,
     };
-    console.log('[PostCard] handleSavePost: dispatching savePostForUser action', postToSave);
-    dispatch(savePostForUser({ userId: currentUserId, post: postToSave }));
-    Alert.alert("Saved", "Post saved to your collection.");
-  }, [handleCloseMenu, dispatch, post, currentUserId]);
+
+    // Check if already saved (bookmarked)
+    const alreadySaved = savedPostsState?.users?.[currentUserId]?.allIds?.includes(post?.id);
+
+    try {
+      if (alreadySaved) {
+        // Remove from Appwrite bookmarks collection
+        await removeBookmarkFromRemote({ userId: currentUserId, postId: post.id });
+        // Remove from Redux
+        dispatch(unsavePostForUser({ userId: currentUserId, postId: post.id }));
+        Alert.alert("Unsaved", "Post removed from your saved items.");
+      } else {
+        // Save to Appwrite bookmarks collection
+        await saveBookmarkToRemote({
+          userId: currentUserId,
+          postId: post.id,
+          title: post?.caption || post?.text || "Saved post",
+          description: post?.text?.slice(0, 500) || "",
+        });
+        // Also save to Redux for local display
+        dispatch(savePostForUser({ userId: currentUserId, post: postToSave }));
+        Alert.alert("Saved", "Post saved to your collection.");
+      }
+    } catch (error) {
+      console.error("Bookmark error:", error);
+      // Still update Redux even if Appwrite fails
+      if (alreadySaved) {
+        dispatch(unsavePostForUser({ userId: currentUserId, postId: post.id }));
+      } else {
+        dispatch(savePostForUser({ userId: currentUserId, post: postToSave }));
+      }
+      Alert.alert(
+        alreadySaved ? "Unsaved" : "Saved",
+        alreadySaved ? "Post removed from local saved items." : "Post saved to local collection."
+      );
+    }
+  }, [handleCloseMenu, dispatch, post, currentUserId, savedPostsState]);
   const handleFollowToggle = async () => {
     if (followPending || isOwner || !authUserId || !post?.userId) {
       handleCloseMenu();

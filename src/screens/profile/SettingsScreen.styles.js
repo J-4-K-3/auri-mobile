@@ -347,5 +347,87 @@ export const styles = StyleSheet.create({
     fontWeight: "500",
     color: colors.peach,
   },
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  headerSpacer: {
+    width: 36,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+  },
+
+  // Auri Premium Styles
+  premiumCard: {
+    borderWidth: 1,
+    borderRadius: radii.card,
+    padding: spacing.lg,
+    alignItems: 'center',
+  },
+  premiumIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  premiumTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: spacing.sm,
+    textAlign: 'center',
+  },
+  premiumDescription: {
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: spacing.lg,
+    lineHeight: 18,
+  },
+  premiumFeatures: {
+    gap: spacing.sm,
+    width: '100%',
+    marginBottom: spacing.lg,
+  },
+  premiumFeature: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  premiumFeatureText: {
+    fontSize: 13,
+    flex: 1,
+  },
+  getPremiumButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.card,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
+    gap: spacing.sm,
+  },
+  getPremiumButtonText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: 'white',
+  },
+  premiumNote: {
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: spacing.md,
+    lineHeight: 16,
+  },
 });
 

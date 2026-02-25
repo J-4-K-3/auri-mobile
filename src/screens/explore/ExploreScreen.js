@@ -234,10 +234,12 @@ export default function ExploreScreen() {
               </View>
             ) : userResults.length ? (
               userResults.map((user) => {
-                const avatarUri =
-                  typeof user.avatarUri === "string" && user.avatarUri.length
-                    ? user.avatarUri
-                    : DEFAULT_AVATAR;
+                const getAvatarSource = (avatar) => {
+                  if (typeof avatar === "string" && avatar.length > 0) {
+                    return { uri: avatar };
+                  }
+                  return DEFAULT_AVATAR;
+                };
                 return (
                   <TouchableOpacity
                     key={user.id}
@@ -245,7 +247,7 @@ export default function ExploreScreen() {
                     onPress={() => handleUserPress(user)}
                   >
                     <Image
-                      source={{ uri: avatarUri }}
+                      source={getAvatarSource(user.avatarUri)}
                       style={[styles.searchAvatar, { backgroundColor: theme.border }]}
                     />
                     <View style={{ flex: 1 }}>

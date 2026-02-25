@@ -709,17 +709,25 @@ export const EditProfileScreen = ({ navigation }) => {
         contentContainerStyle={styles.container}
       >
         <View style={styles.headerRow}>
-          <Pressable onPress={() => navigation.goBack()}>
-            <Feather name="chevron-left" size={24} color={theme.text} />
+          <Pressable
+            onPress={() => navigation.goBack()}
+            hitSlop={8}
+            style={[
+              styles.backButton,
+              { borderColor: theme.border, backgroundColor: theme.card },
+            ]}
+          >
+            <Feather name="arrow-left" size={18} color={theme.text} />
           </Pressable>
-          <Text style={[styles.title, { color: theme.text }]}>
+          <Text style={[styles.headerTitle, { color: theme.text }]}>
             Edit Profile
           </Text>
+          <View style={styles.headerSpacer} />
         </View>
 
         <Pressable 
           style={[styles.avatar, { opacity: 0.75 }]} 
-          //onPress={handleAvatar}
+          onPress={handleAvatar}
         >
           {avatarUri ? (
             <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
@@ -730,9 +738,8 @@ export const EditProfileScreen = ({ navigation }) => {
 
         <Button 
           title="Update Avatar" 
-          //onPress={handleAvatar} 
+          onPress={handleAvatar} 
           variant="ghost"
-          style={{ opacity: 0.75 }}
         />
 
         <Input label="Name" value={name} onChangeText={setName} />
@@ -740,10 +747,9 @@ export const EditProfileScreen = ({ navigation }) => {
           <Input label="Location" value={location} onChangeText={setLocation} />
           <Button
             title={gettingLocation ? "Getting location..." : "Set location automatically"}
-            //onPress={handleGetLocation}
+            onPress={handleGetLocation}
             loading={gettingLocation}
             variant="ghost"
-            style={{ opacity: 0.75 }}
           />
         </View>
         <Input label="Quick Bio" value={status} onChangeText={setStatus} />
@@ -785,10 +791,9 @@ export const EditProfileScreen = ({ navigation }) => {
 
         <Button
           title={saving ? "Saving..." : "Save changes"}
-          //onPress={handleSave}
+          onPress={handleSave}
           disabled={saving}
           loading={saving}
-          style={{ opacity: 0.75 }}
         />
       </ScrollView>
     </SafeAreaView>
@@ -803,10 +808,21 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    justifyContent: "space-between",
   },
-  title: {
-    fontSize: 24,
+  headerSpacer: {
+    width: 36,
+  },
+  backButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerTitle: {
+    fontSize: 20,
     fontWeight: "700",
   },
   avatar: {
